@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory;
  * @param serviceUrl    the address that the manager opens the web interface at, without a slash at the end, such as
  *                      {@code https://example.com/services/report-studio} behind OpenRemote's proxy
  * @param globalService whether the service registers as a global service, which the manager shows in every realm
+ * @param requireLogin  whether a request needs the access token of a user who is logged in to OpenRemote
  * @param reportsDir    the folder in which the saved reports are kept
  */
 public record Config(
@@ -31,6 +32,7 @@ public record Config(
         String serviceUrl,
         boolean insecureTls,
         boolean globalService,
+        boolean requireLogin,
         Path reportsDir) {
 
     private static final Logger LOG = LoggerFactory.getLogger(Config.class);
@@ -73,7 +75,16 @@ public record Config(
                 serviceUrl(optional(env, "SERVICE_URL", "http://localhost:" + port)),
                 Boolean.parseBoolean(optional(env, "OR_INSECURE_TLS", "false")),
                 globalService,
+                requireLogin(optional(env, "REQUIRE_LOGIN", "true")),
                 Path.of(optional(env, "REPORTS_DIR", "data/reports")));
+    }
+
+    /** Only {@code false} turns the login off, and a value that is neither is refused rather than read as either. */
+    private static boolean requireLogin(String value) {
+        if (!value.equals("true") && !value.equals("false")) {
+            throw new IllegalArgumentException("REQUIRE_LOGIN must be true or false, not " + value);
+        }
+        return value.equals("true");
     }
 
     /**
@@ -145,6 +156,6 @@ public record Config(
         return "Config[managerUrl=" + managerUrl + ", keycloakUrl=" + keycloakUrl + ", realm=" + realm
                 + ", clientId=" + clientId + ", port=" + port + ", serviceUrl=" + serviceUrl
                 + ", insecureTls=" + insecureTls + ", globalService=" + globalService
-                + ", reportsDir=" + reportsDir + "]";
+                + ", requireLogin=" + requireLogin + ", reportsDir=" + reportsDir + "]";
     }
 }

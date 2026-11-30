@@ -1,5 +1,6 @@
 package com.example.reportservice.datapoint;
 
+import com.example.reportservice.auth.Access;
 import com.example.reportservice.openremote.HttpStatusException;
 import com.example.reportservice.openremote.Ids;
 import com.example.reportservice.openremote.ManagerClient;
@@ -14,8 +15,9 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The data point endpoints: the stored history of an attribute. Both read the realm of the {@code realm} query
- * parameter, or the realm of the service user if there is none, and find only the assets of that realm.
+ * The data point endpoints: the stored history of an attribute, for users with the role {@code read:services}. They
+ * read the realm of the {@code realm} query parameter, or the realm of the user if there is none, and find only the
+ * assets of that realm.
  */
 public final class DatapointEndpoints {
 
@@ -28,18 +30,16 @@ public final class DatapointEndpoints {
     private static final Set<String> FORMULAS =
             Set.of("MIN", "AVG", "MAX", "DIFFERENCE", "COUNT", "SUM", "MODE", "MEDIAN");
 
-    private final ManagerClient manager;
     private final DatapointClient datapoints;
 
     public DatapointEndpoints(ManagerClient manager) {
-        this.manager = manager;
         this.datapoints = new DatapointClient(manager);
     }
 
     public void register(Router router) {
-        router.get("/assets/{id}/attributes/{name}/datapoints", this::getDatapoints);
-        router.get("/assets/{id}/attributes/{name}/datapoints/interval", this::getInterval);
-        router.get("/assets/{id}/attributes/{name}/datapoints/period", this::getPeriod);
+        router.get("/assets/{id}/attributes/{name}/datapoints", Access.READ, this::getDatapoints);
+        router.get("/assets/{id}/attributes/{name}/datapoints/interval", Access.READ, this::getInterval);
+        router.get("/assets/{id}/attributes/{name}/datapoints/period", Access.READ, this::getPeriod);
     }
 
     /**
@@ -48,7 +48,7 @@ public final class DatapointEndpoints {
      * epoch milliseconds or ISO-8601 timestamps with an offset.
      */
     private Object getDatapoints(Request request) throws IOException, InterruptedException {
-        String realm = request.query("realm", Ids.REALM, "realm", manager.realm());
+        String realm = request.realm();
         String assetId = request.path("id", Ids.ASSET_ID, "asset id");
         String attribute = request.path("name", Ids.NAME, "attribute name");
         long from = parseTime("from", request.requiredQuery("from"));
@@ -72,7 +72,7 @@ public final class DatapointEndpoints {
      * default) says whether an interval without data points is a point with no value.
      */
     private Object getInterval(Request request) throws IOException, InterruptedException {
-        String realm = request.query("realm", Ids.REALM, "realm", manager.realm());
+        String realm = request.realm();
         String assetId = request.path("id", Ids.ASSET_ID, "asset id");
         String attribute = request.path("name", Ids.NAME, "attribute name");
         long from = parseTime("from", request.requiredQuery("from"));
@@ -95,7 +95,7 @@ public final class DatapointEndpoints {
 
     /** {@code GET /assets/{id}/attributes/{name}/datapoints/period?realm=}: when the stored history begins and ends. */
     private Object getPeriod(Request request) throws IOException, InterruptedException {
-        String realm = request.query("realm", Ids.REALM, "realm", manager.realm());
+        String realm = request.realm();
         String assetId = request.path("id", Ids.ASSET_ID, "asset id");
         String attribute = request.path("name", Ids.NAME, "attribute name");
         return explainingFailures(() -> {

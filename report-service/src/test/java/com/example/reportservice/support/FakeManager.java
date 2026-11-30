@@ -88,7 +88,7 @@ public final class FakeManager implements AutoCloseable {
     public ManagerClient client() {
         String url = "http://127.0.0.1:" + server.getAddress().getPort();
         return new ManagerClient(
-                new Config(url, url + "/auth", "master", "id", "secret", 0, "http://localhost:0", false, false,
+                new Config(url, url + "/auth", "master", "id", "secret", 0, "http://localhost:0", false, false, true,
                         Path.of("reports")));
     }
 

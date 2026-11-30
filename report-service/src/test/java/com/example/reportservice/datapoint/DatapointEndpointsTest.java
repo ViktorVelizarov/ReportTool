@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.reportservice.support.FakeManager;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -33,7 +34,7 @@ class DatapointEndpointsTest {
         manager = new FakeManager()
                 .respond(POINTS, "[{\"x\":2000,\"y\":21.5},{\"x\":1000,\"y\":null}]")
                 .respond(QUERY, FakeManager.ASSETS); // the realm has the asset
-        Router router = new Router();
+        Router router = new Router(Logins.as(Logins.ADMIN));
         new DatapointEndpoints(manager.client()).register(router);
         server = new TestServer(router::register);
     }

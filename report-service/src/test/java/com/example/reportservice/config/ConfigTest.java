@@ -2,7 +2,6 @@ package com.example.reportservice.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,7 +47,23 @@ class ConfigTest {
         assertEquals("", config.basePath());
         assertFalse(config.insecureTls());
         assertFalse(config.globalService());
+        assertTrue(config.requireLogin());
         assertEquals(Path.of("data/reports"), config.reportsDir());
+    }
+
+    @Test
+    void turnsTheLoginOffOnlyForFalseAndRefusesAnyOtherValueThanTrueOrFalse() {
+        assertFalse(Config.from(withLogin("false")::get).requireLogin());
+        assertTrue(Config.from(withLogin("true")::get).requireLogin());
+        for (String value : List.of("no", "False", "0", "")) {
+            IllegalArgumentException e =
+                    assertThrows(IllegalArgumentException.class, () -> Config.from(withLogin(value)::get));
+            assertTrue(e.getMessage().contains("REQUIRE_LOGIN"), value);
+        }
+    }
+
+    private static Map<String, String> withLogin(String requireLogin) {
+        return Map.of("OR_CLIENT_ID", "id", "OR_CLIENT_SECRET", "secret", "REQUIRE_LOGIN", requireLogin);
     }
 
     @Test

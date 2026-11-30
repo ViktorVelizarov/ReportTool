@@ -5,21 +5,14 @@ import com.example.reportservice.json.Json;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
-import java.net.Socket;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.Instant;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLEngine;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509ExtendedTrustManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,18 +35,13 @@ public final class ManagerClient {
 
     public ManagerClient(Config config) {
         this.config = config;
-        HttpClient.Builder builder = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .connectTimeout(TIMEOUT);
         if (config.insecureTls()) {
             LOG.warn("OR_INSECURE_TLS=true: TLS certificates are NOT verified");
-            builder.sslContext(trustAllContext());
         }
-        this.http = builder.build();
+        this.http = HttpClients.create(config.insecureTls());
     }
 
-    /** The realm of the service user: the one it logs in to, and the default realm of the service's endpoints. */
+    /** The realm of the service user: the one it logs in to. */
     public String realm() {
         return config.realm();
     }
@@ -148,25 +136,5 @@ public final class ManagerClient {
             throw new HttpStatusException(response.statusCode(), response.body());
         }
         return response.body().length > 0 ? Json.read(response.body()) : null;
-    }
-
-    /** Local testing only, e.g. the docker proxy's self-signed certificate. */
-    private static SSLContext trustAllContext() {
-        TrustManager trustAll = new X509ExtendedTrustManager() {
-            @Override public void checkClientTrusted(X509Certificate[] chain, String authType) { }
-            @Override public void checkServerTrusted(X509Certificate[] chain, String authType) { }
-            @Override public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) { }
-            @Override public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) { }
-            @Override public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) { }
-            @Override public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) { }
-            @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
-        };
-        try {
-            SSLContext context = SSLContext.getInstance("TLS");
-            context.init(null, new TrustManager[] {trustAll}, null);
-            return context;
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

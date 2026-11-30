@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.reportservice.support.FakeManager;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -29,7 +30,7 @@ class AssetEndpointsTest {
                 .respond(QUERY, FakeManager.ASSETS)
                 .respond("POST /asset/count", "8")
                 .respond("GET /asset/" + ID, FakeManager.ASSET);
-        Router router = new Router();
+        Router router = new Router(Logins.as(Logins.ADMIN));
         new AssetEndpoints(manager.client()).register(router);
         server = new TestServer(router::register);
     }
@@ -38,6 +39,23 @@ class AssetEndpointsTest {
     void tearDown() {
         server.close();
         manager.close();
+    }
+
+    @Test
+    void readsTheRealmOfTheUserAndRefusesAnotherRealmToAUserWhoIsNotASuperUser() throws Exception {
+        Router router = new Router(Logins.as(Logins.CITY_READER));
+        new AssetEndpoints(manager.client()).register(router);
+
+        try (TestServer city = new TestServer(router::register)) {
+            assertEquals(200, city.get("/assets").statusCode());
+            assertEquals("smartcity", manager.lastBody(QUERY).get("realm").get("name").asText());
+
+            HttpResponse<String> refused = city.get("/assets?realm=manufacturer");
+            assertEquals(403, refused.statusCode());
+            assertEquals("you may not use the realm manufacturer", json(refused).get("error").asText());
+            assertEquals(403, city.get("/assets/" + ID + "?realm=manufacturer").statusCode());
+        }
+        assertEquals(List.of("POST /asset/count", QUERY), manager.calls(), "the other realm was not read");
     }
 
     @Test

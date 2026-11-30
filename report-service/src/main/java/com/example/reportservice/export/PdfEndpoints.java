@@ -1,6 +1,6 @@
 package com.example.reportservice.export;
 
-import com.example.reportservice.openremote.Ids;
+import com.example.reportservice.auth.Access;
 import com.example.reportservice.web.ApiException;
 import com.example.reportservice.web.Binary;
 import com.example.reportservice.web.Request;
@@ -32,19 +32,19 @@ public final class PdfEndpoints {
     }
 
     public void register(Router router) {
-        router.post("/export/pdf", this::exportPdf);
+        router.post("/export/pdf", Access.READ, this::exportPdf);
     }
 
     /**
-     * {@code POST /export/pdf}: the PDF of the report in the body, a JSON object that has the realm that the report is
-     * about as {@code realm}, if it names one, and the width that the report has in Preview as {@code width}, a whole
-     * number of pixels from 524 to 4000 (1280 when it is left out). The rest of the report is passed to the page that
-     * is printed, which checks it.
+     * {@code POST /export/pdf}: the PDF of the report in the body, for users with the role {@code read:services}. The
+     * body is a JSON object that has the realm that the report is about as {@code realm} (the realm of the user when it
+     * names none), and the width that the report has in Preview as {@code width}, a whole number of pixels from 524 to
+     * 4000 (1280 when it is left out). The rest of the report is passed to the page that is printed, which checks it.
      */
     private Object exportPdf(Request request) throws InterruptedException {
         JsonNode report = request.jsonBody();
         JsonNode realm = report.get("realm");
-        String realmName = realm == null || realm.isNull() ? null : Request.require(Ids.REALM, realm.asText(), "realm");
+        String realmName = request.realm(realm == null || realm.isNull() ? null : realm.asText());
         return new Binary("application/pdf", renderer.render(realmName, widthOf(report.get("width")), report));
     }
 

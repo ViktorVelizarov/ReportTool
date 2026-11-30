@@ -1,6 +1,8 @@
 package com.example.reportservice;
 
 import com.example.reportservice.asset.AssetEndpoints;
+import com.example.reportservice.auth.AccessTokens;
+import com.example.reportservice.auth.Authenticator;
 import com.example.reportservice.branding.BrandingEndpoints;
 import com.example.reportservice.config.Config;
 import com.example.reportservice.datapoint.DatapointEndpoints;
@@ -9,6 +11,7 @@ import com.example.reportservice.export.PdfEndpoints;
 import com.example.reportservice.export.PdfRenderer;
 import com.example.reportservice.json.Json;
 import com.example.reportservice.model.ModelEndpoints;
+import com.example.reportservice.openremote.HttpClients;
 import com.example.reportservice.openremote.ManagerClient;
 import com.example.reportservice.openremote.ServiceRegistration;
 import com.example.reportservice.report.ReportEndpoints;
@@ -49,8 +52,8 @@ public final class ReportService {
         }
 
         ManagerClient manager = new ManagerClient(config);
-        HttpServer server =
-                startServer(config.port(), config.basePath(), manager, config.reportsDir(), config.insecureTls());
+        HttpServer server = startServer(config.port(), config.basePath(), manager, config.reportsDir(),
+                config.insecureTls(), authenticator(config));
         ServiceRegistration registration =
                 new ServiceRegistration(manager, describeService(config), config.globalService(), HEARTBEAT);
         registration.start();
@@ -62,6 +65,19 @@ public final class ReportService {
         LOG.info("Saved reports are kept in {}", config.reportsDir().toAbsolutePath());
         LOG.info("Listening on port {}; the manager opens the web interface at {}/",
                 config.port(), config.serviceUrl());
+    }
+
+    /**
+     * How a request is let in: with the access token of a user who is logged in to OpenRemote, checked against the
+     * keys of Keycloak, or, with REQUIRE_LOGIN=false, without a login at all.
+     */
+    private static Authenticator authenticator(Config config) {
+        if (config.requireLogin()) {
+            return new AccessTokens(config.keycloakUrl(), HttpClients.create(config.insecureTls()));
+        }
+        LOG.warn("REQUIRE_LOGIN=false: anyone who can reach the service reads every realm that the service user may. "
+                + "For local development only, NEVER in production");
+        return Authenticator.withoutLogin(config.realm());
     }
 
     /**
@@ -82,12 +98,13 @@ public final class ReportService {
 
     /**
      * Starts the server for the data endpoints, the saved reports, the PDF export and, for every other path, the web
-     * interface, all of them also under {@code basePath} (see {@link BasePath}). The reports are kept in
-     * {@code reportsDir}. The PDFs are made by Playwright's Chromium when it is installed.
+     * interface, all of them also under {@code basePath} (see {@link BasePath}). The endpoints let in the requests that
+     * {@code logins} lets in. The reports are kept in {@code reportsDir}. The PDFs are made by Playwright's Chromium
+     * when it is installed.
      */
     static HttpServer startServer(int port, String basePath, ManagerClient manager, Path reportsDir,
-            boolean insecureTls) throws IOException {
-        ReportEndpoints reports = new ReportEndpoints(reportsDir, Clock.systemUTC(), manager.realm());
+            boolean insecureTls, Authenticator logins) throws IOException {
+        ReportEndpoints reports = new ReportEndpoints(reportsDir, Clock.systemUTC());
         HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
         // the browser opens the web interface at this address, which is why the port is known only now
         String address = "http://127.0.0.1:" + server.getAddress().getPort();
@@ -95,7 +112,7 @@ public final class ReportService {
                 ? new ChromiumPdfRenderer(address, insecureTls)
                 : PdfEndpoints.UNAVAILABLE;
 
-        Router router = new Router(new StaticHandler());
+        Router router = new Router(new StaticHandler(), logins);
         new AssetEndpoints(manager).register(router);
         new BrandingEndpoints(manager).register(router);
         new DatapointEndpoints(manager).register(router);

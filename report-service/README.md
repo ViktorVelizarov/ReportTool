@@ -9,7 +9,8 @@ authors save (see [Saved reports](#saved-reports)).
 On startup it registers as `report-service`, then sends a heartbeat every 20 seconds (the manager drops a service
 after 60 seconds without one). If the manager forgets it (for example after a restart) it registers again, and it
 deregisters on shutdown. It serves the realm of its service user or, registered as a global service, every realm (see
-[Serving every realm](#serving-every-realm)).
+[Serving every realm](#serving-every-realm)). Only users who are logged in to OpenRemote can call it (see
+[Login](#login)).
 
 ## Requirements
 
@@ -31,7 +32,7 @@ take precedence. Copy [.env.example](.env.example) to `.env` (git-ignored) to ge
 |---------------------|------------------------------|----------------------------------------------------------------------------------------------------|
 | `OR_CLIENT_ID`      | required                     | Service user client ID                                                                             |
 | `OR_CLIENT_SECRET`  | required                     | Service user client secret                                                                         |
-| `OR_REALM`          | `master`                     | Realm the service user belongs to; also the default realm of the data endpoints                    |
+| `OR_REALM`          | `master`                     | Realm the service user belongs to                                                                  |
 | `OR_GLOBAL_SERVICE` | `false`                      | Register as a global service shown in every realm, see [Serving every realm](#serving-every-realm) |
 | `OR_MANAGER`        | `http://127.0.0.1:8080`      | Manager base URL                                                                                   |
 | `OR_KEYCLOAK`       | `http://127.0.0.1:8081/auth` | Keycloak base URL including `/auth`                                                                |
@@ -39,6 +40,7 @@ take precedence. Copy [.env.example](.env.example) to `.env` (git-ignored) to ge
 | `SERVICE_URL`       | `http://localhost:{PORT}`    | The address that the manager opens the interface at, see [Web interface](#web-interface)           |
 | `REPORTS_DIR`       | `data/reports`               | The folder that the saved reports are kept in, see [Saved reports](#saved-reports)                 |
 | `OR_INSECURE_TLS`   | `false`                      | Skip TLS certificate verification, also in the browser of the PDF export. **Local testing only.**  |
+| `REQUIRE_LOGIN`     | `true`                       | `false` lets every call in without a login, see [Login](#login). **Local development only.**       |
 
 The manager only accepts tokens whose issuer matches the `authServerUrl` it advertises at `/api/master/info`, so
 use the same host name for `OR_KEYCLOAK` that the manager and Keycloak are configured with (for example
@@ -69,6 +71,36 @@ point API only knows asset IDs, so the service first asks whether the realm has 
 
 A realm that is named like an endpoint (`assets`, `branding` or `reports`) cannot be opened as `/{realm}`, which is the
 endpoint; use `/?realm=assets`.
+
+## Login
+
+Only users who are logged in to OpenRemote can use the service, as OpenRemote's
+[guide for external services](https://docs.openremote.io/docs/developer-guide/external-services) asks and as its
+ml-forecast service does it. Every call to the endpoints below needs the access token that Keycloak gives a user who
+logs in to the manager, as `Authorization: Bearer <token>`; only the files of the web interface and the logo of a realm
+(`/branding/logo`) are open to anyone. The service checks the token itself (`AccessTokens`): it has to be signed with
+RS256 by a key of the realm that it is from, have the issuer that Keycloak names for that realm, be an access token
+(not an ID or refresh token) and not have expired, with ten seconds of leeway for clocks that differ. The issuer and
+the keys of a realm are read from Keycloak (`OR_KEYCLOAK`) when the first token of the realm comes in, and the keys are
+kept for five minutes.
+
+| Answer | When |
+|--------|------|
+| `401`, with `WWW-Authenticate: Bearer` | The call has no token, or one that is not valid or has expired. Nothing is read, saved or deleted. |
+| `403` | The user lacks the role of the endpoint, or asks for a realm that they may not use. |
+
+What a user may do follows the manager's rules and the roles that ml-forecast asks:
+
+- **Roles.** Reading (the data, the asset model, the branding, the saved reports and the PDF export) needs the role
+  `read:services`, which the manager asks as well to show its Services page. Saving and removing reports needs
+  `write:services`. Both are roles of the manager (of its client `openremote`); a user gets them in the manager with
+  their roles, and the composite roles Read and Write of the manager include them.
+- **Realms.** A user may use the realm they are logged in to, and a super user (a user of the master realm with the
+  realm role `admin`) every realm, as in the manager. A call that names no realm is about the realm of the user.
+
+`REQUIRE_LOGIN=false` turns this off: every call is let in without a token, and the service then reads every realm
+that its service user may, which is what it did before it had a login. That is for running the service on a
+development machine only; the service warns about it in its log when it starts.
 
 ## Run
 
@@ -148,19 +180,15 @@ it as it is (`BasePath`), and the interface makes its calls under the path that 
 
 ## Live OpenRemote data
 
-The service reads live data from the manager's REST API and exposes it as read-only JSON. The service user needs the
-`read:assets` role. All these endpoints are `GET`.
+The service reads live data from the manager's REST API and exposes it as read-only JSON, to users with the role
+`read:services` (see [Login](#login)). The service user needs the `read:assets` role. All these endpoints are `GET`.
 
 Every endpoint except the asset model takes the optional query parameter `realm`, the realm to read (letters, digits,
-`-` and `_`), for example `http://localhost:5000/assets?realm=smartcity&limit=3`. Without it the realm of the service
-user is read. Only a super user may read another realm; for any other service user the manager refuses and the answer
-is a `502`. An asset, or the history of an attribute, is only found in the realm that has the asset: for another realm
-the answer is a `404`.
-
-**The endpoints have no authentication of their own**: anyone who can reach the service's port can read whatever the
-service user can read, and for a super user that is every realm of the manager. The same goes for the
-[saved reports](#saved-reports), which anyone who can reach the port can also add, change and delete, in every realm.
-Run the service on a trusted network, or put an authenticating proxy in front of it.
+`-` and `_`), for example `http://localhost:5000/assets?realm=smartcity&limit=3`. Without it the realm of the user is
+read, and a user who is not a super user can read no other realm (`403`). The service reads with its service user, so
+for a realm other than its own the service user has to be a super user; for any other service user the manager refuses
+and the answer is a `502`. An asset, or the history of an attribute, is only found in the realm that has the asset: for
+another realm the answer is a `404`.
 
 ### Assets and attributes
 
@@ -233,12 +261,13 @@ the look of OpenRemote then. An unknown realm has no entry of its own and gets t
 
 ### Errors
 
-Errors are `{"error": "..."}`. `400` is an invalid parameter or body, `404` an unknown path, asset, attribute or saved
-report, `405` a method that the path does not take (`Allow` says which), `409` a name that another saved report has, and
-`413` a data point query that returns too much, or a body that is too large. `502` means OpenRemote failed or refused
-the service (for example the service user lacks a role, or may not read the realm that was asked for) or, for a PDF,
-that it could not be made; `503` that the request was interrupted, or that a PDF cannot be made now (see below), and
-`500` a bug in this service, or a saved report that cannot be read or written.
+Errors are `{"error": "..."}`. `400` is an invalid parameter or body, `401` a call without a valid login and `403` one
+that the user may not make (see [Login](#login)), `404` an unknown path, asset, attribute or saved report, `405` a
+method that the path does not take (`Allow` says which), `409` a name that another saved report has, and `413` a data
+point query that returns too much, or a body that is too large. `502` means OpenRemote failed or refused the service
+(for example the service user lacks a role, or may not read the realm that was asked for, or Keycloak cannot be reached
+to check a login) or, for a PDF, that it could not be made; `503` that the request was interrupted, or that a PDF
+cannot be made now (see below), and `500` a bug in this service, or a saved report that cannot be read or written.
 
 ## PDF export
 
@@ -248,7 +277,7 @@ that it could not be made; `503` that the request was interrupted, or that a PDF
 
 The body is a JSON object that the web interface posts when the author chooses Export, PDF report (`pdfRequest` in
 `js/model/exports.js` of the [frontend](../frontend)): `realm` (the realm that the report is about; without it the realm
-of the service user), `width` (the width in pixels that the report has in Preview, a whole number from 524 to 4000,
+of the user), `width` (the width in pixels that the report has in Preview, a whole number from 524 to 4000,
 which is the width that the PDF is laid out in; 1280 when it is left out, and `400` when it is not a whole number in
 that range), `name`, `periodId`, `asOf` (the moment the report is made for, in milliseconds), `template` (the layout and
 widgets, a `DashboardTemplate` of OpenRemote's Insights) and `text` (the generated text that the author approved, as
@@ -277,10 +306,11 @@ Testing 159) on Windows 11 and in the Docker image (Ubuntu 24.04, see [Run in Do
 
 **Limits.** A body can be 2 MB at most (`413`). At most two browsers run at a time and a request waits up to a minute
 for its turn (`503`). A PDF that is not ready within a minute is a `502`, and so is a page that cannot draw the report;
-the answer then has its message. As for the data endpoints, anyone who can reach the service can ask for a PDF, and the
-browser opens whatever the report refers to, such as the address of an image, from the machine of the service. With
+the answer then has its message. The endpoint needs the role `read:services`, as the data endpoints do, and the browser
+opens whatever the report refers to, such as the address of an image, from the machine of the service. With
 `OR_INSECURE_TLS=true` the browser accepts any TLS certificate, so that an image can be on a server with a self-signed
-one.
+one. **Not done yet:** the page that is printed reads the data from this service without the login of the user, so a
+PDF can only be made with `REQUIRE_LOGIN=false` until the login is passed on to it.
 
 ## Saved reports
 
@@ -297,7 +327,7 @@ it.
 | `DELETE /reports/{id}` | Removes the saved report with the ID, so that it is no longer listed and cannot be opened, and its name is free again. The answer is `204` and has no body; an ID that the realm does not have, also one that was removed already, is a `404`. |
 
 All of them take the optional query parameter `realm`, as the data endpoints do, and keep the reports of each realm
-apart. The body of `POST` and `PUT` is what the web interface saves of a report (`reportOf` in `js/state.js` of the
+apart. Reading needs the role `read:services`, saving and removing `write:services` (see [Login](#login)). The body of `POST` and `PUT` is what the web interface saves of a report (`reportOf` in `js/state.js` of the
 [frontend](../frontend)):
 
 | Property | Description |
@@ -325,10 +355,10 @@ that it cannot hide the other reports. Keep the folder on a volume if the servic
 with the container.
 
 **Limits.** There is one service at a time: the files are guarded by a lock in the process, so two services on one
-folder could overwrite each other. A report can be 2 MB at most (`413`). The service does not know who the author is
-(see the note on authentication above), so the saved reports of a realm are shared by everyone who works in it, any of
-them can remove a report for all the others, and when two people save the same report the last save wins. A
-failure to read or write a file is a `500`, with the cause in the log.
+folder could overwrite each other. A report can be 2 MB at most (`413`). A report has no author: the saved reports of a
+realm are shared by everyone who may use the realm, anyone of them with the role `write:services` can remove a report
+for all the others, and when two people save the same report the last save wins. A failure to read or write a file is
+a `500`, with the cause in the log.
 
 ## Test
 
@@ -348,14 +378,18 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
   that Gradle writes into `build-info.properties`, so the version is defined only in `build.gradle`.
 - `config` - `Config`: environment and `.env` settings.
 - `json` - `Json`: the shared JSON mapper.
-- `web` - the small HTTP layer: `Router`, `Request` and `ApiException` (routing, parameters, bodies and error
-  responses), `Binary` (an answer that is not JSON, such as a PDF), `NoContent` (an answer without a body, `204`) and
-  `StaticHandler`, which serves the web interface. The router handles every request of the server and leaves what is
-  not a route to `StaticHandler`. `BasePath` serves all of it under the path of `SERVICE_URL` as well.
+- `web` - the small HTTP layer: `Router`, `Request` and `ApiException` (routing, the login and the role that a route
+  asks, parameters, the realm of a request, bodies and error responses), `Binary` (an answer that is not JSON, such as
+  a PDF), `NoContent` (an answer without a body, `204`) and `StaticHandler`, which serves the web interface. The router
+  handles every request of the server and leaves what is not a route to `StaticHandler`. `BasePath` serves all of it
+  under the path of `SERVICE_URL` as well.
+- `auth` - who calls: `AccessTokens` checks the access tokens of Keycloak (see [Login](#login)), `User` is the user of
+  a call (realm, roles, super user), `Access` what a route asks (nothing, `read:services` or `write:services`), and
+  `Authenticator` finds the user of a call.
 - `openremote` - talking to the manager: `ManagerClient` (Keycloak service user login, token caching, REST calls in
   the realm of the service user), `ServiceRegistration` (registers, heartbeats and deregisters in
-  `/api/{realm}/service`, or in `/api/master/service/global` for a global service) and `Ids` (the rules for asset IDs,
-  names and realm names).
+  `/api/{realm}/service`, or in `/api/master/service/global` for a global service), `HttpClients` (the HTTP client of
+  the calls to the manager and Keycloak) and `Ids` (the rules for asset IDs, names and realm names).
 - `asset` - `AssetEndpoints` and the client that reads assets from `/api/{realm}/asset`, with the realm to read in the
   query.
 - `branding` - `BrandingEndpoints` and the client that reads the colour and logo of a realm from

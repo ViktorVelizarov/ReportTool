@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -42,8 +43,8 @@ class ReportEndpointsTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        Router router = new Router();
-        new ReportEndpoints(folder, Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC), "master")
+        Router router = new Router(Logins.as(Logins.ADMIN));
+        new ReportEndpoints(folder, Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC))
                 .register(router);
         server = new TestServer(router::register);
     }
@@ -138,7 +139,39 @@ class ReportEndpointsTest {
     }
 
     @Test
-    void usesTheRealmOfTheServiceUserWhenTheRequestNamesNone() throws Exception {
+    void letsAUserWhoIsNotASuperUserReadOnlyTheReportsOfTheirRealmAndSaveOnlyWithTheRoleWriteServices()
+            throws Exception {
+        String weekly = save("/reports?realm=smartcity", REPORT);
+        String other = save("/reports?realm=manufacturer", report("Monthly"));
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC);
+        Router readerRouter = new Router(Logins.as(Logins.CITY_READER));
+        Router writerRouter = new Router(Logins.as(Logins.CITY_WRITER));
+        new ReportEndpoints(folder, clock).register(readerRouter);
+        new ReportEndpoints(folder, clock).register(writerRouter);
+
+        try (TestServer reader = new TestServer(readerRouter::register);
+             TestServer writer = new TestServer(writerRouter::register)) {
+            assertEquals(List.of("Weekly"), json(reader.get("/reports")).findValuesAsText("name"));
+            assertEquals(200, reader.get("/reports/" + weekly).statusCode());
+            for (HttpResponse<String> refused : List.of(
+                    reader.get("/reports?realm=manufacturer"),
+                    reader.get("/reports/" + other + "?realm=manufacturer"),
+                    reader.post("/reports", report("Daily")),
+                    reader.put("/reports/" + weekly, REPORT),
+                    reader.send("DELETE", "/reports/" + weekly),
+                    writer.send("DELETE", "/reports/" + other + "?realm=manufacturer"))) {
+                assertEquals(403, refused.statusCode(), refused.body());
+            }
+
+            assertEquals(200, writer.post("/reports", report("Daily")).statusCode());
+            assertEquals(204, writer.send("DELETE", "/reports/" + weekly).statusCode());
+        }
+        assertEquals(List.of("Daily"), names("/reports?realm=smartcity"));
+        assertEquals(List.of("Monthly"), names("/reports?realm=manufacturer"));
+    }
+
+    @Test
+    void usesTheRealmOfTheUserWhenTheRequestNamesNone() throws Exception {
         String id = save("/reports", REPORT);
 
         assertEquals(List.of("Weekly"), names("/reports"));

@@ -1,5 +1,6 @@
 package com.example.reportservice.asset;
 
+import com.example.reportservice.auth.Access;
 import com.example.reportservice.openremote.Ids;
 import com.example.reportservice.openremote.ManagerClient;
 import com.example.reportservice.web.ApiException;
@@ -10,22 +11,20 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * The asset endpoints: {@code GET /assets} and {@code GET /assets/{id}}. Both read the realm of the {@code realm} query
- * parameter, or the realm of the service user if there is none.
+ * The asset endpoints: {@code GET /assets} and {@code GET /assets/{id}}, for users with the role {@code read:services}.
+ * Both read the realm of the {@code realm} query parameter, or the realm of the user if there is none.
  */
 public final class AssetEndpoints {
 
-    private final ManagerClient manager;
     private final AssetClient assets;
 
     public AssetEndpoints(ManagerClient manager) {
-        this.manager = manager;
         this.assets = new AssetClient(manager);
     }
 
     public void register(Router router) {
-        router.get("/assets", this::listAssets);
-        router.get("/assets/{id}", this::getAsset);
+        router.get("/assets", Access.READ, this::listAssets);
+        router.get("/assets/{id}", Access.READ, this::getAsset);
     }
 
     /**
@@ -33,7 +32,7 @@ public final class AssetEndpoints {
      * attribute names to include, or {@code *} for all of them; without it no attributes are included.
      */
     private Object listAssets(Request request) throws IOException, InterruptedException {
-        String realm = request.query("realm", Ids.REALM, "realm", manager.realm());
+        String realm = request.realm();
         String type = request.query("type", Ids.NAME, "type");
         List<String> attributes = attributeSelection(request.query("attributes"));
         int limit = request.nonNegativeIntQuery("limit");
@@ -46,7 +45,7 @@ public final class AssetEndpoints {
 
     /** {@code GET /assets/{id}?realm=}: the asset with all its attributes. */
     private Object getAsset(Request request) throws IOException, InterruptedException {
-        String realm = request.query("realm", Ids.REALM, "realm", manager.realm());
+        String realm = request.realm();
         String id = request.path("id", Ids.ASSET_ID, "asset id");
         return assets.get(realm, id).orElseThrow(() -> new ApiException(404, "asset not found"));
     }
