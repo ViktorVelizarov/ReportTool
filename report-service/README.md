@@ -80,6 +80,48 @@ Or build a start script with `./gradlew installDist` and run `build/install/repo
 The web interface is served at `http://localhost:5000/`. Stop with Ctrl-C to deregister cleanly. Logs go to the
 console; the format and level are in `src/main/resources/logback.xml`.
 
+## Run in Docker
+
+The [docker](../docker) folder runs Report Studio the way OpenRemote's
+[guide for external services](https://docs.openremote.io/docs/developer-guide/external-services) runs a service: in a
+container of its own in the Docker Compose stack of the manager, behind the stack's proxy, at
+`https://{host}/services/report-studio`, so on the manager's host name and protocol.
+
+- `docker/Dockerfile` builds the image: the service with the interface in it, and Playwright's Chromium with the system
+  libraries it needs. Only the files that `docker/Dockerfile.dockerignore` names go into the build, so the image holds
+  no secret. From the root of the repository: `docker build -f docker/Dockerfile -t report-studio .`
+- `docker/docker-compose.yml` is OpenRemote's stack (`docker-compose.yml` of openremote/core) with Report Studio added:
+  the service `report-studio`, the volume `report-studio-data` for the saved reports, and the proxy with
+  `docker/haproxy.cfg`, which is OpenRemote's proxy configuration with a route that sends `/services/report-studio` to
+  the container.
+
+To run it:
+
+1. Create the service user as in [Serving every realm](#serving-every-realm), and copy `docker/.env.example` to
+   `docker/.env` (git-ignored) with its client ID and secret.
+2. From the root of the repository: `docker compose -p openremote -f docker/docker-compose.yml up -d --build`. The
+   project name `openremote` is that of a stack started with OpenRemote's own file, whose volumes, with their data,
+   this then uses; its containers are replaced.
+3. Open the manager at `https://localhost`, choose a realm and open Services, Report Studio.
+
+In the stack the service reaches the manager and Keycloak by their names in it (`http://manager:8080`,
+`http://keycloak:8080/auth`) and registers `SERVICE_URL=https://{OR_HOSTNAME}/services/report-studio`, with the
+`OR_HOSTNAME` of the stack (`localhost` unless it is set). The saved reports are in the volume, at
+`/app/data/reports`; those of a service that ran on its own are moved there with
+`docker cp data/reports/. openremote-report-studio-1:/app/data/reports/` and then
+`docker exec -u root openremote-report-studio-1 chown -R report-studio:report-studio /app/data`.
+
+To add Report Studio to another OpenRemote stack, take the service `report-studio` and its volume from
+`docker-compose.yml`, add the two parts of `haproxy.cfg` that are marked "Report Studio" to the configuration of the
+stack's proxy (`HAPROXY_CONFIG`), and set `SERVICE_URL` to the address of the manager followed by
+`/services/report-studio`.
+
+The image is about 1.3 GB: Chromium and its libraries 0.8 GB, Java 0.3 GB and the libraries of the service 0.24 GB,
+nearly all of it Playwright's driver. A change of the code only builds a new layer of 1.4 MB. The service runs as the
+user `report-studio`, the image has a health check that asks for the interface, and the compose file starts the
+container with `init: true`, which ends the processes of the browsers that make the PDFs. The log is
+`docker logs openremote-report-studio-1`.
+
 ## Web interface
 
 The interface is the [frontend](../frontend) folder, a static site. The build copies it into the `static` folder of the
@@ -231,14 +273,14 @@ Chromium is not installed, the service starts all the same, says so in its log, 
 Playwright is not thread safe, so every PDF has a Playwright of its own; each starts Playwright's driver, a Node.js
 program that comes with it in the `driver-bundle` jar (218 MB, with Node.js for every platform), next to the browser.
 Playwright starts Chromium without its sandbox, which is its default. It was tried with Playwright 1.65.1 (Chrome for
-Testing 159) on Windows 11. A Linux container was not tried.
+Testing 159) on Windows 11 and in the Docker image (Ubuntu 24.04, see [Run in Docker](#run-in-docker)).
 
 **Limits.** A body can be 2 MB at most (`413`). At most two browsers run at a time and a request waits up to a minute
 for its turn (`503`). A PDF that is not ready within a minute is a `502`, and so is a page that cannot draw the report;
 the answer then has its message. As for the data endpoints, anyone who can reach the service can ask for a PDF, and the
 browser opens whatever the report refers to, such as the address of an image, from the machine of the service. With
-`OR_INSECURE_TLS=true` the browser accepts any TLS certificate, so that the logo of a realm can be on a manager with a
-self-signed one.
+`OR_INSECURE_TLS=true` the browser accepts any TLS certificate, so that an image can be on a server with a self-signed
+one.
 
 ## Saved reports
 
