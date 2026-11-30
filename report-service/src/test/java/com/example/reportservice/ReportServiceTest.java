@@ -221,6 +221,9 @@ class ReportServiceTest {
 
                 assertTrue(get(port, "/assets", login).body().contains("\"total\":2"));
                 assertEquals("smartcity", manager.lastBody("POST /asset/query").path("realm").path("name").asText());
+                assertEquals("smartcity", manager.lastRealm("POST /asset/query"));
+                assertEquals(List.of(login), manager.authHeaders().stream().distinct().toList(), "read as the user");
+                assertEquals(0, manager.tokenCalls(), "the service user did not log in");
                 assertEquals(403, get(port, "/assets?realm=manufacturer", login).statusCode());
                 assertPage(get(port, "/smartcity"), "/smartcity");
                 assertEquals(200, get(port, "/js/main.js").statusCode());

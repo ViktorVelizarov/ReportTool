@@ -1,6 +1,7 @@
 package com.example.reportservice.asset;
 
 import com.example.reportservice.auth.Access;
+import com.example.reportservice.auth.User;
 import com.example.reportservice.openremote.Ids;
 import com.example.reportservice.openremote.ManagerClient;
 import com.example.reportservice.web.ApiException;
@@ -12,14 +13,15 @@ import java.util.List;
 
 /**
  * The asset endpoints: {@code GET /assets} and {@code GET /assets/{id}}, for users with the role {@code read:services}.
- * Both read the realm of the {@code realm} query parameter, or the realm of the user if there is none.
+ * Both read the realm of the {@code realm} query parameter, or the realm of the user if there is none, and read it as
+ * the user, so that they give what the manager gives the user (see {@link AssetClient}).
  */
 public final class AssetEndpoints {
 
-    private final AssetClient assets;
+    private final ManagerClient manager;
 
     public AssetEndpoints(ManagerClient manager) {
-        this.assets = new AssetClient(manager);
+        this.manager = manager;
     }
 
     public void register(Router router) {
@@ -37,17 +39,23 @@ public final class AssetEndpoints {
         List<String> attributes = attributeSelection(request.query("attributes"));
         int limit = request.nonNegativeIntQuery("limit");
         int offset = request.nonNegativeIntQuery("offset");
+        AssetClient assets = assetsOf(request.user());
         return new AssetList(assets.count(realm, type), assets.list(realm, type, attributes, limit, offset));
     }
 
     /** @param total number of assets matching the filter, ignoring limit and offset */
     private record AssetList(int total, List<Asset> assets) { }
 
-    /** {@code GET /assets/{id}?realm=}: the asset with all its attributes. */
+    /** {@code GET /assets/{id}?realm=}: the asset with all its attributes that the user may read. */
     private Object getAsset(Request request) throws IOException, InterruptedException {
         String realm = request.realm();
         String id = request.path("id", Ids.ASSET_ID, "asset id");
-        return assets.get(realm, id).orElseThrow(() -> new ApiException(404, "asset not found"));
+        return assetsOf(request.user()).get(realm, id).orElseThrow(() -> new ApiException(404, "asset not found"));
+    }
+
+    /** The assets as the user reads them. */
+    private AssetClient assetsOf(User user) {
+        return new AssetClient(manager.as(user.realm(), user.token()));
     }
 
     /** The attributes to load: none if not given, all (null) for {@code *}, else the listed names. */

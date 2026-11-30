@@ -123,7 +123,7 @@ public final class AccessTokens implements Authenticator {
         }
         String realm = realmOf(issuer);
         try {
-            return user(realm, checksOf(realm).process(token, null));
+            return user(realm, checksOf(realm).process(token, null), bearer.group(1));
         } catch (ExpiredJWTException e) {
             throw new LoginException("the login has expired", e);
         } catch (RateLimitReachedException e) {
@@ -229,14 +229,14 @@ public final class AccessTokens implements Authenticator {
     }
 
     /** The user that the claims of a valid token of the realm describe. */
-    private static User user(String realm, JWTClaimsSet claims) {
+    private static User user(String realm, JWTClaimsSet claims, String token) {
         boolean superUser =
                 MASTER_REALM.equals(realm) && rolesOf(claims.getClaim("realm_access")).contains(SUPER_USER_ROLE);
         Set<String> roles = claims.getClaim("resource_access") instanceof Map<?, ?> clients
                 ? rolesOf(clients.get(MANAGER_CLIENT))
                 : Set.of();
         String name = claims.getClaim("preferred_username") instanceof String username ? username : claims.getSubject();
-        return new User(realm, name, superUser, roles);
+        return new User(realm, name, superUser, roles, token);
     }
 
     /** The roles of a claim like {@code {"roles": ["read:services"]}}; none when the claim has another shape. */

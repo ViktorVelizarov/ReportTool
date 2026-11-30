@@ -174,7 +174,7 @@ class DatapointEndpointsTest {
     }
 
     @Test
-    void readsTheRealmOfTheServiceUserByDefault() throws Exception {
+    void readsTheRealmOfTheUserByDefault() throws Exception {
         manager.respond(PERIOD, "{\"assetId\":\"" + ID + "\",\"attributeName\":\"temperature\"}");
 
         server.get(POINTS_URL + "?from=1");
@@ -196,7 +196,7 @@ class DatapointEndpointsTest {
     }
 
     @Test
-    void callsTheManagerInTheRealmOfTheServiceUserWhicheverRealmIsRead() throws Exception {
+    void callsTheManagerAsTheUserInTheRealmTheyAreLoggedInToWhicheverRealmIsRead() throws Exception {
         manager.respond(PERIOD, "{\"assetId\":\"" + ID + "\",\"attributeName\":\"temperature\"}");
 
         server.get(POINTS_URL + "?from=1&realm=smartcity");
@@ -205,6 +205,21 @@ class DatapointEndpointsTest {
         assertEquals("master", manager.lastRealm(QUERY));
         assertEquals("master", manager.lastRealm(POINTS));
         assertEquals("master", manager.lastRealm(PERIOD));
+        assertEquals(List.of("Bearer admin-token"), manager.authHeaders().stream().distinct().toList());
+        assertEquals(0, manager.tokenCalls(), "the service user did not log in");
+    }
+
+    @Test
+    void readsAsAUserOfARealmInTheirRealm() throws Exception {
+        Router router = new Router(Logins.as(Logins.CITY_READER));
+        new DatapointEndpoints(manager.client()).register(router);
+
+        try (TestServer city = new TestServer(router::register)) {
+            assertEquals(200, city.get(POINTS_URL + "?from=1").statusCode());
+        }
+        assertEquals("smartcity", checkedRealm());
+        assertEquals("smartcity", manager.lastRealm(POINTS));
+        assertEquals(List.of("Bearer reader-token"), manager.authHeaders().stream().distinct().toList());
     }
 
     @Test
@@ -220,13 +235,14 @@ class DatapointEndpointsTest {
     }
 
     @Test
-    void reportsAManagerThatRefusesTheRealmAsBadGateway() throws Exception {
-        manager.failOnce(QUERY, 403); // the service user may not read the realm
+    void answersForbiddenWhenTheManagerRefusesTheUserTheAssets() throws Exception {
+        manager.failOnce(QUERY, 403); // as to a user without the role read:assets
 
         HttpResponse<String> response = server.get(POINTS_URL + "?from=1&realm=smartcity");
 
-        assertEquals(502, response.statusCode());
-        assertTrue(json(response).get("error").asText().contains("403"));
+        assertEquals(403, response.statusCode());
+        assertEquals("OpenRemote does not let you read this", json(response).get("error").asText());
+        assertEquals(List.of(QUERY), manager.calls(), "the history was not read");
     }
 
     @Test
@@ -262,7 +278,12 @@ class DatapointEndpointsTest {
         manager.failOnce(PERIOD, 404);
         assertEquals(404, server.get(POINTS_URL + "/period").statusCode());
 
-        manager.failOnce(POINTS, 403); // the service user may not read it: not the caller's mistake
+        manager.failOnce(POINTS, 403); // an attribute that a restricted user may not read: not there for them
+        HttpResponse<String> refused = server.get(POINTS_URL + "?from=1");
+        assertEquals(404, refused.statusCode());
+        assertEquals("asset or attribute not found", json(refused).get("error").asText());
+
+        manager.failOnce(POINTS, 500);
         assertEquals(502, server.get(POINTS_URL + "?from=1").statusCode());
     }
 

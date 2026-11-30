@@ -25,11 +25,12 @@ public interface Authenticator {
     }
 
     /**
-     * Lets every request in, as a super user of the realm with every role, without looking for a login: the service
-     * then does everything its service user may (REQUIRE_LOGIN=false, for local development only).
+     * Lets every request in, as a super user of the realm with every role and without a token, without looking for a
+     * login: the service then reads as its service user and does everything that it may (REQUIRE_LOGIN=false, for local
+     * development only).
      */
     static Authenticator withoutLogin(String realm) {
-        User everyone = new User(realm, "anyone", true, Set.of(Access.READ.role(), Access.WRITE.role()));
+        User everyone = new User(realm, "anyone", true, Set.of(Access.READ.role(), Access.WRITE.role()), null);
         return authorization -> everyone;
     }
 }

@@ -9,14 +9,16 @@ import java.util.Set;
 public final class Logins {
 
     /** A super user, who may use every realm, with both roles of the service. */
-    public static final User ADMIN = new User("master", "admin", true, Set.of(Access.READ.role(), Access.WRITE.role()));
+    public static final User ADMIN =
+            new User("master", "admin", true, Set.of(Access.READ.role(), Access.WRITE.role()), "admin-token");
 
     /** A user of the realm smartcity with both roles of the service. */
     public static final User CITY_WRITER =
-            new User("smartcity", "writer", false, Set.of(Access.READ.role(), Access.WRITE.role()));
+            new User("smartcity", "writer", false, Set.of(Access.READ.role(), Access.WRITE.role()), "writer-token");
 
     /** A user of the realm smartcity who may only read. */
-    public static final User CITY_READER = new User("smartcity", "reader", false, Set.of(Access.READ.role()));
+    public static final User CITY_READER =
+            new User("smartcity", "reader", false, Set.of(Access.READ.role()), "reader-token");
 
     private Logins() { }
 

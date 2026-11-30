@@ -10,8 +10,10 @@ import java.util.Set;
  * @param superUser whether the user is a super user: a user of the master realm with the realm role {@code admin}
  * @param roles     the roles that the user has on the manager (the client {@code openremote}), such as
  *                  {@code read:services}
+ * @param token     the access token of the user, with which the service reads from the manager for them; null when no
+ *                  login is required, and the service reads as its service user
  */
-public record User(String realm, String name, boolean superUser, Set<String> roles) {
+public record User(String realm, String name, boolean superUser, Set<String> roles, String token) {
 
     public User {
         roles = Set.copyOf(roles);
@@ -27,5 +29,11 @@ public record User(String realm, String name, boolean superUser, Set<String> rol
 
     public boolean hasRole(String role) {
         return roles.contains(role);
+    }
+
+    /** Keeps the token out of logs. */
+    @Override
+    public String toString() {
+        return "User[realm=" + realm + ", name=" + name + ", superUser=" + superUser + ", roles=" + roles + "]";
     }
 }

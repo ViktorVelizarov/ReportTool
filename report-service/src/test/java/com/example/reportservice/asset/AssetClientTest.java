@@ -148,12 +148,19 @@ class AssetClientTest {
     }
 
     @Test
+    void getsNothingForAnAssetThatTheManagerRefuses() throws Exception {
+        manager.failOnce("GET /asset/" + FakeManager.ASSET_ID, 403); // as to a restricted user, for an asset not linked
+
+        assertTrue(assets.get(REALM, FakeManager.ASSET_ID).isEmpty());
+    }
+
+    @Test
     void reportsOtherFailuresToGetAnAsset() {
-        manager.failOnce("GET /asset/" + FakeManager.ASSET_ID, 403);
+        manager.failOnce("GET /asset/" + FakeManager.ASSET_ID, 500);
 
         HttpStatusException e =
                 assertThrows(HttpStatusException.class, () -> assets.get(REALM, FakeManager.ASSET_ID));
-        assertEquals(403, e.status());
+        assertEquals(500, e.status());
     }
 
     @Test

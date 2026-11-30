@@ -44,11 +44,14 @@ class AccessTokensTest {
     }
 
     @Test
-    void letsInAUserOfTheRealmOfTheTokenWithTheRolesThatItHasOnTheManager() throws Exception {
-        User user = login(keycloak.token("smartcity").roles("read:services", "write:services", "read:assets").signed());
+    void letsInAUserOfTheRealmOfTheTokenWithTheRolesThatItHasOnTheManagerAndTheToken() throws Exception {
+        String token = keycloak.token("smartcity").roles("read:services", "write:services", "read:assets").signed();
 
-        assertEquals(new User("smartcity", "jan", false, Set.of("read:services", "write:services", "read:assets")),
-                user);
+        User user = login(token);
+
+        assertEquals(new User("smartcity", "jan", false, Set.of("read:services", "write:services", "read:assets"),
+                token), user);
+        assertFalse(user.toString().contains(token), "the token stays out of logs");
     }
 
     @Test

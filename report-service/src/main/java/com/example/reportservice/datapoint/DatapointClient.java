@@ -1,6 +1,7 @@
 package com.example.reportservice.datapoint;
 
 import com.example.reportservice.json.Json;
+import com.example.reportservice.openremote.ManagerApi;
 import com.example.reportservice.openremote.ManagerClient;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -11,7 +12,10 @@ import java.util.List;
 
 /**
  * Reads the stored history of asset attributes from the manager's data point API
- * ({@code /api/{realm}/asset/datapoint}) in the realm of the service user. Needs the {@code read:assets} role.
+ * ({@code /api/{realm}/asset/datapoint}) as the user who asks (see {@link ManagerClient#as}), in the realm they are
+ * logged in to. The manager gives the history that the user may read, as for the assets (see
+ * {@link com.example.reportservice.asset.AssetEndpoints}): it needs the role {@code read:assets}, and a restricted user
+ * reads only the attributes that restricted users may read of the assets that are linked to them.
  *
  * <p>The data point API knows assets by their ID alone, and gives a super user the history of an asset of any realm,
  * so {@link #inRealm} tells whether an asset is in the realm that is being read.
@@ -21,17 +25,21 @@ import java.util.List;
  * (see {@link DatapointEndpoints}).
  *
  * <p>The methods throw {@link com.example.reportservice.openremote.HttpStatusException}: 404 for an unknown asset or
- * attribute, 413 if the result would exceed the manager's limit for one query.
+ * attribute, 403 for an attribute that the user may not read, 413 if the result would exceed the manager's limit for
+ * one query.
  */
 final class DatapointClient {
 
-    private final ManagerClient manager;
+    private final ManagerApi manager;
 
-    DatapointClient(ManagerClient manager) {
+    DatapointClient(ManagerApi manager) {
         this.manager = manager;
     }
 
-    /** Whether the realm has the asset. The manager refuses a service user that may not read the realm. */
+    /**
+     * Whether the realm has the asset for the user: a restricted user has only the assets that are linked to them. The
+     * manager refuses a user who may not read the realm, or who lacks the role {@code read:assets}.
+     */
     boolean inRealm(String realm, String assetId) throws IOException, InterruptedException {
         ObjectNode query = Json.object();
         query.putObject("realm").put("name", realm);

@@ -53,7 +53,8 @@ page of that realm only. With `OR_GLOBAL_SERVICE=true` it registers once as a **
 on the Services page of every realm, and the data endpoints can read the realm that is open in the manager.
 
 1. In the manager, open the `master` realm and create a service user (Users, Service users) with the realm role
-   `admin`, which makes it a super user, and the roles `read:assets`, `read:services` and `write:services`.
+   `admin`, which makes it a super user, and the role `write:services`, which registering needs; with
+   `REQUIRE_LOGIN=false` it reads the data itself and needs `read:assets` as well.
 2. Put its credentials in `.env` with `OR_REALM=master` and `OR_GLOBAL_SERVICE=true`, and start the service.
 3. Select a realm in the manager and open Services, Report Studio.
 
@@ -87,16 +88,24 @@ kept for five minutes.
 | Answer | When |
 |--------|------|
 | `401`, with `WWW-Authenticate: Bearer` | The call has no token, or one that is not valid or has expired. Nothing is read, saved or deleted. |
-| `403` | The user lacks the role of the endpoint, or asks for a realm that they may not use. |
+| `403` | The user lacks the role of the endpoint, or asks for a realm that they may not use, or OpenRemote does not let them read what they ask. |
 
 What a user may do follows the manager's rules and the roles that ml-forecast asks:
 
 - **Roles.** Reading (the data, the asset model, the branding, the saved reports and the PDF export) needs the role
   `read:services`, which the manager asks as well to show its Services page. Saving and removing reports needs
   `write:services`. Both are roles of the manager (of its client `openremote`); a user gets them in the manager with
-  their roles, and the composite roles Read and Write of the manager include them.
+  their roles, and the composite roles Read and Write of the manager include them. The data needs the manager's own
+  role `read:assets` as well, which the manager checks itself (see below); Read includes it.
 - **Realms.** A user may use the realm they are logged in to, and a super user (a user of the master realm with the
   realm role `admin`) every realm, as in the manager. A call that names no realm is about the realm of the user.
+- **The data of OpenRemote is read as the user.** The service reads the assets and their history from the manager with
+  the access token of the user who asks, in the realm they are logged in to (`ManagerClient.as`), so the manager gives
+  it exactly what it gives that user in its own UI. A restricted user (a user with the realm role `restricted_user`)
+  gets only the assets that are linked to them, with only the attributes that are marked to be read by restricted
+  users; an asset or attribute that the manager refuses them is not found (`404`), as it is not there for them. The
+  service user only registers the service and reads what the manager gives everyone: the asset model, the manager's
+  configuration for the branding, and the logo.
 
 The web interface logs in before it calls anything, as the page of ml-forecast does: with Keycloak's own adapter and
 the manager's client `openremote`, in the realm that its address names (see the
@@ -191,14 +200,15 @@ it as it is (`BasePath`), and the interface makes its calls under the path that 
 ## Live OpenRemote data
 
 The service reads live data from the manager's REST API and exposes it as read-only JSON, to users with the role
-`read:services` (see [Login](#login)). The service user needs the `read:assets` role. All these endpoints are `GET`.
+`read:services` (see [Login](#login)). It reads the assets and their history as the user who asks, who needs the
+manager's role `read:assets` for them, and the asset model as its service user. All these endpoints are `GET`.
 
 Every endpoint except the asset model takes the optional query parameter `realm`, the realm to read (letters, digits,
 `-` and `_`), for example `http://localhost:5000/assets?realm=smartcity&limit=3`. Without it the realm of the user is
-read, and a user who is not a super user can read no other realm (`403`). The service reads with its service user, so
-for a realm other than its own the service user has to be a super user; for any other service user the manager refuses
-and the answer is a `502`. An asset, or the history of an attribute, is only found in the realm that has the asset: for
-another realm the answer is a `404`.
+read, and a user who is not a super user can read no other realm (`403`). An asset, or the history of an attribute, is
+only found in the realm that has the asset: for another realm the answer is a `404`. With `REQUIRE_LOGIN=false` the
+service reads as its service user, which then needs `read:assets` and, for a realm other than its own, has to be a
+super user; for any other service user the manager refuses.
 
 ### Assets and attributes
 
@@ -272,12 +282,12 @@ the look of OpenRemote then. An unknown realm has no entry of its own and gets t
 ### Errors
 
 Errors are `{"error": "..."}`. `400` is an invalid parameter or body, `401` a call without a valid login and `403` one
-that the user may not make (see [Login](#login)), `404` an unknown path, asset, attribute or saved report, `405` a
-method that the path does not take (`Allow` says which), `409` a name that another saved report has, and `413` a data
-point query that returns too much, or a body that is too large. `502` means OpenRemote failed or refused the service
-(for example the service user lacks a role, or may not read the realm that was asked for, or Keycloak cannot be reached
-to check a login) or, for a PDF, that it could not be made; `503` that the request was interrupted, or that a PDF
-cannot be made now (see below), and `500` a bug in this service, or a saved report that cannot be read or written.
+that the user may not make, or that the manager refuses them (see [Login](#login)), `404` an unknown path, asset,
+attribute or saved report, `405` a method that the path does not take (`Allow` says which), `409` a name that another
+saved report has, and `413` a data point query that returns too much, or a body that is too large. `502` means
+OpenRemote failed or refused the service (for example the service user lacks a role, or Keycloak cannot be reached to
+check a login) or, for a PDF, that it could not be made; `503` that the request was interrupted, or that a PDF cannot
+be made now (see below), and `500` a bug in this service, or a saved report that cannot be read or written.
 
 ## PDF export
 
@@ -398,7 +408,8 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
   a call (realm, roles, super user), `Access` what a route asks (nothing, `read:services` or `write:services`), and
   `Authenticator` finds the user of a call.
 - `openremote` - talking to the manager: `ManagerClient` (Keycloak service user login, token caching, REST calls in
-  the realm of the service user), `ServiceRegistration` (registers, heartbeats and deregisters in
+  the realm of the service user, or with `as` in the realm and with the token of a user, both a `ManagerApi`),
+  `ServiceRegistration` (registers, heartbeats and deregisters in
   `/api/{realm}/service`, or in `/api/master/service/global` for a global service), `HttpClients` (the HTTP client of
   the calls to the manager and Keycloak) and `Ids` (the rules for asset IDs, names and realm names).
 - `asset` - `AssetEndpoints` and the client that reads assets from `/api/{realm}/asset`, with the realm to read in the

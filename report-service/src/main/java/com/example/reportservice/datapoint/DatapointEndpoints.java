@@ -1,6 +1,7 @@
 package com.example.reportservice.datapoint;
 
 import com.example.reportservice.auth.Access;
+import com.example.reportservice.auth.User;
 import com.example.reportservice.openremote.HttpStatusException;
 import com.example.reportservice.openremote.Ids;
 import com.example.reportservice.openremote.ManagerClient;
@@ -16,8 +17,9 @@ import java.util.regex.Pattern;
 
 /**
  * The data point endpoints: the stored history of an attribute, for users with the role {@code read:services}. They
- * read the realm of the {@code realm} query parameter, or the realm of the user if there is none, and find only the
- * assets of that realm.
+ * read the realm of the {@code realm} query parameter, or the realm of the user if there is none, find only the assets
+ * of that realm, and read as the user, so that they give what the manager gives the user (see
+ * {@link DatapointClient}).
  */
 public final class DatapointEndpoints {
 
@@ -30,10 +32,10 @@ public final class DatapointEndpoints {
     private static final Set<String> FORMULAS =
             Set.of("MIN", "AVG", "MAX", "DIFFERENCE", "COUNT", "SUM", "MODE", "MEDIAN");
 
-    private final DatapointClient datapoints;
+    private final ManagerClient manager;
 
     public DatapointEndpoints(ManagerClient manager) {
-        this.datapoints = new DatapointClient(manager);
+        this.manager = manager;
     }
 
     public void register(Router router) {
@@ -57,10 +59,8 @@ public final class DatapointEndpoints {
         if (from > to) {
             throw new ApiException(400, "from must not be after to");
         }
-        return explainingFailures(() -> {
-            requireInRealm(realm, assetId);
-            return datapoints.all(assetId, attribute, from, to);
-        });
+        DatapointClient datapoints = inRealm(request.user(), realm, assetId);
+        return explainingFailures(() -> datapoints.all(assetId, attribute, from, to));
     }
 
     /**
@@ -87,10 +87,8 @@ public final class DatapointEndpoints {
             throw new ApiException(400, "invalid formula");
         }
         boolean gapFill = Boolean.parseBoolean(request.query("gapFill", FLAG, "gapFill", "false"));
-        return explainingFailures(() -> {
-            requireInRealm(realm, assetId);
-            return datapoints.interval(assetId, attribute, from, to, interval, formula, gapFill);
-        });
+        DatapointClient datapoints = inRealm(request.user(), realm, assetId);
+        return explainingFailures(() -> datapoints.interval(assetId, attribute, from, to, interval, formula, gapFill));
     }
 
     /** {@code GET /assets/{id}/attributes/{name}/datapoints/period?realm=}: when the stored history begins and ends. */
@@ -98,17 +96,20 @@ public final class DatapointEndpoints {
         String realm = request.realm();
         String assetId = request.path("id", Ids.ASSET_ID, "asset id");
         String attribute = request.path("name", Ids.NAME, "attribute name");
-        return explainingFailures(() -> {
-            requireInRealm(realm, assetId);
-            return datapoints.period(assetId, attribute);
-        });
+        DatapointClient datapoints = inRealm(request.user(), realm, assetId);
+        return explainingFailures(() -> datapoints.period(assetId, attribute));
     }
 
-    /** The manager gives a super user the history of an asset of any realm; this serves only the realm asked for. */
-    private void requireInRealm(String realm, String assetId) throws IOException, InterruptedException {
+    /**
+     * The history as the user reads it, after checking that the realm has the asset for the user: the manager gives a
+     * super user the history of an asset of any realm, and this serves only the realm asked for.
+     */
+    private DatapointClient inRealm(User user, String realm, String assetId) throws IOException, InterruptedException {
+        DatapointClient datapoints = new DatapointClient(manager.as(user.realm(), user.token()));
         if (!datapoints.inRealm(realm, assetId)) {
             throw new ApiException(404, NOT_FOUND);
         }
+        return datapoints;
     }
 
     @FunctionalInterface
@@ -116,12 +117,16 @@ public final class DatapointEndpoints {
         Object run() throws IOException, InterruptedException;
     }
 
-    /** Replaces the manager's bare 404, 413 and 400 answers to a data point call with an explanation. */
+    /**
+     * Replaces the manager's bare 404, 413 and 400 answers to a data point call with an explanation. Its 403 is for an
+     * attribute that the user may not read, as a restricted user may not read an attribute that is not marked for them;
+     * the user does not have that attribute, as the assets that they read show.
+     */
     private static Object explainingFailures(DatapointCall call) throws IOException, InterruptedException {
         try {
             return call.run();
         } catch (HttpStatusException e) {
-            if (e.status() == 404) {
+            if (e.status() == 404 || e.status() == 403) {
                 throw new ApiException(404, NOT_FOUND);
             }
             if (e.status() == 413) {

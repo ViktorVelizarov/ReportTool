@@ -5,6 +5,7 @@ import com.example.reportservice.auth.Authenticator;
 import com.example.reportservice.auth.LoginException;
 import com.example.reportservice.auth.User;
 import com.example.reportservice.json.Json;
+import com.example.reportservice.openremote.HttpStatusException;
 import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
@@ -29,7 +30,9 @@ import org.slf4j.LoggerFactory;
  * <p>A {@link Handler} returns the response body, which is written as JSON (or as it is, when it is a {@link Binary},
  * or not at all when it is {@link NoContent}, which makes the status 204), or throws to report an error:
  * {@link ApiException} sets the status itself, an {@link IOException} (a failed or refused call to the manager) becomes
- * a 502, an interruption a 503 and any other unexpected failure a 500, each with a JSON {@code {"error": ...}} body.
+ * a 502, except a call that the manager refuses with 403, which it does to a user who may not read what was asked, and
+ * which stays a 403; an interruption becomes a 503 and any other unexpected failure a 500, each with a JSON
+ * {@code {"error": ...}} body.
  *
  * <p>Every route says who may call it ({@link Access}). For a route that needs a login, the {@link Authenticator} finds
  * the user from the {@code Authorization} header before the handler runs, and the request is answered with 401 when
@@ -148,9 +151,15 @@ public final class Router {
             status = 503;
             body = error("interrupted");
         } catch (IOException e) {
-            status = 502;
-            body = error("OpenRemote request failed: " + summary(e));
-            LOG.warn("{} failed: {}", description, describe(e));
+            if (e instanceof HttpStatusException refused && refused.status() == 403) {
+                status = 403;
+                body = error("OpenRemote does not let you read this");
+                LOG.info("{} refused by OpenRemote: {}", description, e.getMessage());
+            } else {
+                status = 502;
+                body = error("OpenRemote request failed: " + summary(e));
+                LOG.warn("{} failed: {}", description, describe(e));
+            }
         } catch (RuntimeException e) {
             status = 500;
             body = error("internal error");

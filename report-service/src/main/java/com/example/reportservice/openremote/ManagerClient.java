@@ -20,9 +20,13 @@ import org.slf4j.LoggerFactory;
  * Authenticated JSON client for the OpenRemote manager REST API ({@code /api/{realm}/...}).
  *
  * <p>Authenticates as a Keycloak service user (client credentials) and caches the access token until shortly
- * before it expires.
+ * before it expires. It calls the API as that service user, or, with {@link #as}, as a user who is logged in.
+ *
+ * <p>The manager checks a token against the realm in the path, so a token is only good for the API of its own realm,
+ * also when the user is a super user (a user of the master realm with the {@code admin} realm role). A super user reads
+ * another realm by naming it in the request, as the manager's own UI does: in an asset query.
  */
-public final class ManagerClient {
+public final class ManagerClient implements ManagerApi {
 
     private static final Logger LOG = LoggerFactory.getLogger(ManagerClient.class);
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -46,20 +50,29 @@ public final class ManagerClient {
         return config.realm();
     }
 
-    /**
-     * Calls {@code /api/{realm}{path}} in the realm of the service user; a non-null body is sent as JSON. Returns the
-     * parsed JSON response, or null if it was empty.
-     *
-     * <p>The manager checks a token against the realm in the path, so a token is only good for the API of its own
-     * realm, also when the user is a super user (a user of the master realm with the {@code admin} realm role). A super
-     * user reads another realm by naming it in the request, as the manager's own UI does: in an asset query.
-     *
-     * @throws HttpStatusException on a non-2xx response
-     */
+    /** Calls the API as the service user, in its realm. */
+    @Override
     public JsonNode request(String method, String path, JsonNode body) throws IOException, InterruptedException {
-        String url = config.managerUrl() + "/api/" + config.realm() + path;
+        return call(config.realm(), token(), method, path, body);
+    }
+
+    /**
+     * The API as a user who is logged in to {@code realm}: the calls go to the API of that realm with the access token
+     * of the user, so the manager applies its own rules to them, as to the calls of its own UI: a user reads only their
+     * own realm, needs the role {@code read:assets}, and a restricted user reads only the assets that are linked to
+     * them, with only the attributes that may be read by restricted users. Without a token (REQUIRE_LOGIN=false) the
+     * calls are those of the service user.
+     */
+    public ManagerApi as(String realm, String token) {
+        return token == null ? this : (method, path, body) -> call(realm, token, method, path, body);
+    }
+
+    /** Calls {@code /api/{realm}{path}} with the token; a non-null body is sent as JSON. */
+    private JsonNode call(String realm, String token, String method, String path, JsonNode body)
+            throws IOException, InterruptedException {
+        String url = config.managerUrl() + "/api/" + realm + path;
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url))
-                .header("Authorization", "Bearer " + token());
+                .header("Authorization", "Bearer " + token);
         if (body != null) {
             request.header("Content-Type", "application/json")
                     .method(method, HttpRequest.BodyPublishers.ofByteArray(Json.write(body)));
