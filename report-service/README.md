@@ -69,8 +69,8 @@ The manager checks a token against the realm in the URL of a call, so a token of
 realm to read in the request, which is what the manager's own UI does for a super user: in the asset query. The data
 point API only knows asset IDs, so the service first asks whether the realm has the asset.
 
-A realm that is named like an endpoint (`assets`, `branding` or `reports`) cannot be opened as `/{realm}`, which is the
-endpoint; use `/?realm=assets`.
+A realm that is named like an endpoint (`assets`, `branding`, `login` or `reports`) cannot be opened as `/{realm}`,
+which is the endpoint; use `/?realm=assets`.
 
 ## Login
 
@@ -98,9 +98,19 @@ What a user may do follows the manager's rules and the roles that ml-forecast as
 - **Realms.** A user may use the realm they are logged in to, and a super user (a user of the master realm with the
   realm role `admin`) every realm, as in the manager. A call that names no realm is about the realm of the user.
 
-`REQUIRE_LOGIN=false` turns this off: every call is let in without a token, and the service then reads every realm
-that its service user may, which is what it did before it had a login. That is for running the service on a
-development machine only; the service warns about it in its log when it starts.
+The web interface logs in before it calls anything, as the page of ml-forecast does: with Keycloak's own adapter and
+the manager's client `openremote`, in the realm that its address names (see the
+[frontend README](../frontend/README.md#run)). It asks the service how, at `GET /login`, which anyone may call:
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /login` | `{"required": true, "keycloakUrl": "https://localhost/auth", "clientId": "openremote"}`: the address that the users reach Keycloak at, which is that of the issuer of the tokens of the service user's realm, and the client to log in with. With `REQUIRE_LOGIN=false` it is `{"required": false, "keycloakUrl": null, "clientId": null}`. |
+
+`REQUIRE_LOGIN=false` turns the login off: every call is let in without a token, the web interface does not log in,
+and the service reads every realm that its service user may, which is what it did before it had a login. That is for
+running the service on a development machine only, outside OpenRemote's proxy, where the web interface could not log
+in anyway: Keycloak sends a user back after the login only to an address on the manager's own host. The service warns
+about it in its log when it starts.
 
 ## Run
 
@@ -327,7 +337,8 @@ it.
 | `DELETE /reports/{id}` | Removes the saved report with the ID, so that it is no longer listed and cannot be opened, and its name is free again. The answer is `204` and has no body; an ID that the realm does not have, also one that was removed already, is a `404`. |
 
 All of them take the optional query parameter `realm`, as the data endpoints do, and keep the reports of each realm
-apart. Reading needs the role `read:services`, saving and removing `write:services` (see [Login](#login)). The body of `POST` and `PUT` is what the web interface saves of a report (`reportOf` in `js/state.js` of the
+apart. Reading needs the role `read:services`, saving and removing `write:services` (see [Login](#login)). The body of
+`POST` and `PUT` is what the web interface saves of a report (`reportOf` in `js/state.js` of the
 [frontend](../frontend)):
 
 | Property | Description |

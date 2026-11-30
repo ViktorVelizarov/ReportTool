@@ -22,13 +22,25 @@ cd ../report-service
 The build copies this folder into the service, so a change here needs a restart of the service. The service needs a
 running OpenRemote manager; see its README for the settings.
 
+**The login.** The service lets in only the calls of users who are logged in to OpenRemote, so the page logs in first
+(`js/data/login.js`), as the page of OpenRemote's ml-forecast service does: it asks the service whether a login is
+needed and where Keycloak is (`GET /login`), and then logs in with Keycloak's own adapter (`vendor/keycloak.js`, in the
+version that the manager uses) and the manager's client `openremote`. A user who is logged in to OpenRemote already, as
+in the manager around the page, gets in without seeing a login; any other user is sent to OpenRemote's login first and
+comes back to the page. Every call of the page then has the access token of the user, which the page renews when it
+has less than 20 seconds left and every 10 seconds while the page is open, as the manager does. When the login has
+ended the user is sent to log in again. The login only works with the page on the manager's own host, behind
+OpenRemote's proxy, because Keycloak sends users back only to the addresses of that host; for development without the
+proxy the service runs with `REQUIRE_LOGIN=false`, and the page then does not log in.
+
 **The realm.** A report is about the assets of one realm of OpenRemote, which the page reads from its address. When the
 manager shows the service in its Services page, it opens `http://localhost:5000/manufacturer` for a super user and
-`http://localhost:5000/?realm=smartcity` for any other user, and the page then shows the data of that realm. An address
-without a realm shows the realm of the service's own service user. Behind OpenRemote's proxy the address has a path of
-its own (`https://localhost/services/report-studio/manufacturer`): the realm is the last segment of the path, and the
-page makes its calls to the service under that path (`js/data/service-client.js`). The page asks the service for the
-asset model first; if that fails it says so, with a button to try again.
+`http://localhost:5000/?realm=smartcity` for any other user, and the page then shows the data of that realm. The user
+logs in to the realm in `?realm=`, or to master, the realm of the super users, when the address has none. An address
+without a realm shows the realm that the user is logged in to. Behind OpenRemote's proxy the address has a path of its
+own (`https://localhost/services/report-studio/manufacturer`): the realm is the last segment of the path, and the page
+makes its calls to the service under that path (`js/data/service-client.js`). The page asks the service for the asset
+model first; if that fails it says so, with a button to try again.
 
 `?asOf=2026-10-04T12:00:00Z` fixes the moment the report is made for, which makes the pages repeatable (for example
 for screenshots). Otherwise it is the current time.
@@ -224,8 +236,8 @@ service has for the realm and opens a report from it, and Delete removes the sav
   the page. A report that the service does not have any more is as good as deleted; any other failure is a message, and
   the report stays. A report that was never saved has nothing to delete, so the button is disabled. It is done one at a
   time with saving and opening, like those.
-- Not there yet: saved reports of one author: the service does not know who the author is, so everyone in the realm has
-  the same ones, and anyone can delete a report for all the others.
+- Not there yet: saved reports of one author: a report has no author, so everyone in the realm has the same ones, and
+  anyone who may save reports (the role `write:services`) can delete a report for all the others.
 
 ## Layout
 
@@ -238,11 +250,11 @@ service has for the realm and opens a report from it, and Delete removes the sav
   the report was when it was last saved) and the actions that change it, as pure functions.
 - `js/builder/` - the dashboard builder, see above. `js/ui/builder.js` connects it to the state: the builder elements
   get copies of the template, and their events change the state.
-- `js/data/` - what the page knows of OpenRemote: the realm of the address (`realm.js`), the calls to the report
-  service (`service-client.js`), the assets and data points that the widgets ask for (`asset-service.js`), the asset
-  model (`asset-model.js`), the colour and logo of the realm (`branding.js`), the saved reports (`saved-reports.js`),
-  the unit symbols, the time windows, and the context of the report (its realm, moment and time frame) that the
-  widgets read when they fetch data.
+- `js/data/` - what the page knows of OpenRemote: the realm of the address (`realm.js`), the login (`login.js`), the
+  calls to the report service (`service-client.js`), the assets and data points that the widgets ask for
+  (`asset-service.js`), the asset model (`asset-model.js`), the colour and logo of the realm (`branding.js`), the saved
+  reports (`saved-reports.js`), the unit symbols, the time windows, and the context of the report (its realm, moment and
+  time frame) that the widgets read when they fetch data.
 - `js/model/` - the report apart from the page: time frames, statistics, the figures of the widgets for the text
   (`report.js`), the questions for the AI (`instructions.js`), the prompt they make (`prompt.js`), the text templates,
   the schedule (`schedule.js`, which finds the dates of a repeat with `vendor/rrule.js`), formatting, the file names and
@@ -282,8 +294,8 @@ service.
   the review stays as it is.
 - The CSV and PNG buttons (`mockExport` in `js/ui/export.js`) become real exports; the charts are components of
   OpenRemote that keep their ECharts and Chart.js charts to themselves, so an image of one is a picture of the canvas.
-- The saved reports are a file for each report on the machine of the service. They are not tied to a user until the
-  service knows who the author is. A template is the same JSON as an Insights
+- The saved reports are a file for each report on the machine of the service. They are not tied to a user, although
+  the service knows who saves them now. A template is the same JSON as an Insights
   dashboard.
 - A schedule is stored by the service with its report already. A job in the service makes the report when it is due and
   mails it and the reminder to the report admin, which needs a mail server and a time zone for the schedule (the

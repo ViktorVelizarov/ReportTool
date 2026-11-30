@@ -111,6 +111,7 @@ class ReportServiceTest {
 
                 assertTrue(get(port, "/assets").body().contains("\"total\":2"));
                 assertTrue(get(port, "/model/assetInfos").body().contains("RoomAsset"));
+                assertEquals("{\"required\":false,\"keycloakUrl\":null,\"clientId\":null}", get(port, "/login").body());
                 for (String page : List.of("/", "/manufacturer", "/smartcity")) {
                     assertPage(get(port, page), page);
                 }
@@ -203,7 +204,7 @@ class ReportServiceTest {
                      .respond("POST /asset/query", FakeManager.ASSETS)
                      .respond("POST /asset/count", "2")) {
             HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false,
-                    new AccessTokens(keycloak.url(), HttpClient.newHttpClient()));
+                    new AccessTokens(keycloak.url(), "smartcity", HttpClient.newHttpClient()));
             try {
                 int port = server.getAddress().getPort();
                 String login = "Bearer " + keycloak.token("smartcity").signed();
@@ -223,6 +224,8 @@ class ReportServiceTest {
                 assertEquals(403, get(port, "/assets?realm=manufacturer", login).statusCode());
                 assertPage(get(port, "/smartcity"), "/smartcity");
                 assertEquals(200, get(port, "/js/main.js").statusCode());
+                assertEquals("{\"required\":true,\"keycloakUrl\":\"" + FakeKeycloak.ISSUER_BASE
+                        + "\",\"clientId\":\"openremote\"}", get(port, "/login").body(), "open to anyone");
             } finally {
                 server.stop(0);
             }

@@ -1,6 +1,7 @@
 import { registerWidgetTypes } from './builder/index.js';
 import { loadAssetModel } from './data/asset-model.js';
 import { loadBranding } from './data/branding.js';
+import { logIn } from './data/login.js';
 import { realmOf } from './data/realm.js';
 import { ReportContext } from './data/report-context.js';
 import { createStore, initialState } from './state.js';
@@ -21,6 +22,8 @@ function reportMoment() {
 async function start() {
   const store = createStore(initialState(reportMoment()));
   try {
+    // The page logs in before it reads anything, when the service asks for a login.
+    await logIn(location);
     // The builder asks for the asset types without waiting, so the model is read before the report is shown. The look
     // of the realm is read with it, so that the page is not drawn in the colour of OpenRemote first, and so are the
     // saved reports, so that the menu of them is complete from the start. The page starts without them if they cannot

@@ -1,6 +1,7 @@
 package com.example.reportservice;
 
 import com.example.reportservice.asset.AssetEndpoints;
+import com.example.reportservice.auth.Access;
 import com.example.reportservice.auth.AccessTokens;
 import com.example.reportservice.auth.Authenticator;
 import com.example.reportservice.branding.BrandingEndpoints;
@@ -73,7 +74,7 @@ public final class ReportService {
      */
     private static Authenticator authenticator(Config config) {
         if (config.requireLogin()) {
-            return new AccessTokens(config.keycloakUrl(), HttpClients.create(config.insecureTls()));
+            return new AccessTokens(config.keycloakUrl(), config.realm(), HttpClients.create(config.insecureTls()));
         }
         LOG.warn("REQUIRE_LOGIN=false: anyone who can reach the service reads every realm that the service user may. "
                 + "For local development only, NEVER in production");
@@ -97,10 +98,10 @@ public final class ReportService {
     }
 
     /**
-     * Starts the server for the data endpoints, the saved reports, the PDF export and, for every other path, the web
-     * interface, all of them also under {@code basePath} (see {@link BasePath}). The endpoints let in the requests that
-     * {@code logins} lets in. The reports are kept in {@code reportsDir}. The PDFs are made by Playwright's Chromium
-     * when it is installed.
+     * Starts the server for the data endpoints, the saved reports, the PDF export, the login of the web interface and,
+     * for every other path, the web interface, all of them also under {@code basePath} (see {@link BasePath}). The
+     * endpoints let in the requests that {@code logins} lets in. The reports are kept in {@code reportsDir}. The PDFs
+     * are made by Playwright's Chromium when it is installed.
      */
     static HttpServer startServer(int port, String basePath, ManagerClient manager, Path reportsDir,
             boolean insecureTls, Authenticator logins) throws IOException {
@@ -119,6 +120,8 @@ public final class ReportService {
         new ModelEndpoints(manager).register(router);
         new PdfEndpoints(pdf).register(router);
         reports.register(router);
+        // how the web interface logs in, which it asks before it has a login
+        router.get("/login", Access.PUBLIC, request -> logins.pageLogin());
 
         server.setExecutor(Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("http-", 1).factory()));
         BasePath.serveUnder(router.register(server), basePath);

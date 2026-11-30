@@ -12,6 +12,7 @@ taken unchanged from its npm package, except where the table says otherwise.
 | `or-mwc.js` | The Material components of OpenRemote that its Insights page is made of: the tabs, table, dialog, messages and input (`or-mwc-tabs`, `or-mwc-table`, `or-mwc-dialog`, `or-mwc-snackbar` and `or-mwc-input`), the asset tree, the attribute pickers, the loading indicator, the gauge (`or-gauge`), the line chart (`or-chart`), the bar chart (`or-attribute-barchart`) and the KPI (`or-attribute-card`), with Material Components for the web, moment, qs, gauge.js, ECharts, Chart.js and the copy of Lit that they are made of. What they ask of OpenRemote's core, model, icons and translations, and of the library in `or-vaadin.js`, is left to the import map of the page | `@openremote/or-mwc-components`, `@openremote/or-asset-tree`, `@openremote/or-attribute-picker`, `@openremote/or-components`, `@openremote/or-gauge`, `@openremote/or-chart`, `@openremote/or-attribute-barchart` and `@openremote/or-attribute-card` 1.32.2, `@material/*` 9.0.0, `lit` 3.3.3, `moment` 2.31.0, `qs` 6.17.1, `lodash.debounce` 4.0.8, `gaugeJS` 1.3.9, `echarts` 6.1.0, `chart.js` 3.9.1, `chartjs-adapter-moment` 1.0.1, `@mdi/js` 5.9.55 | AGPL-3.0-or-later (OpenRemote), MIT (Material Components, moment, lodash.debounce, gauge.js, Chart.js), BSD-3-Clause (Lit, qs), Apache-2.0 (Material Design Icons, ECharts); the notices are at the end of the file |
 | `or-theme.css` | OpenRemote's theme: its colours (`--or-color-*`), the Vaadin Lumo variables they are mapped on (`--lumo-*`) and the styles of the controls, the card, the notification and the progress bar | `@openremote/theme` 1.32.2, `@vaadin/vaadin-lumo-styles` 25.3.4 | AGPL-3.0-or-later (OpenRemote), Apache-2.0 (Vaadin); the notices are at the end of the file |
 | `rrule.js` | [rrule](https://github.com/jakubroztocil/rrule), which finds the dates of a recurrence rule; the page uses it for the next reports of a schedule (the scheduler in `or-vaadin.js` has a copy of its own) | `rrule` 2.8.1 | BSD-3-Clause, see `rrule.js.LICENSE.txt` |
+| `keycloak.js` | [Keycloak's JavaScript adapter](https://www.keycloak.org/securing-apps/javascript-adapter), which the page logs in with (`js/data/login.js`), in the version that the manager uses | `keycloak-js` 25.0.1, with `js-sha256` 0.11.1 and `jwt-decode` 4.0.0 | Apache-2.0 (keycloak-js), MIT (js-sha256, jwt-decode), see `keycloak.js.LICENSE.txt` |
 | `fonts/Inter-*.woff2` | Inter regular, medium, semi-bold and bold, the font of the theme | `inter-ui` 4.1.1 | SIL OFL 1.1, see `fonts/LICENSE.txt` |
 
 How each file is made:
@@ -25,6 +26,18 @@ How each file is made:
   https://lit.dev */` (on one line).
 - `gridstack-all.js` is `dist/gridstack-all.js` of `gridstack`, which sets `window.GridStack`.
 - `gridstack-css.js` is `export default "<the content of dist/gridstack.min.css>";` with a comment line on top.
+- `keycloak.js` is one bundle of `keycloak-js` 25.0.1, the version in the manager's `yarn.lock`, with the two packages
+  that it needs. In an empty folder, `npm install --ignore-scripts keycloak-js@25.0.1`, add an `entry.js` with
+  `export { default } from 'keycloak-js';` and build it with esbuild (0.28.2 made the file):
+
+  ```
+  esbuild entry.js --bundle --format=esm --minify --legal-comments=eof --banner:js="$BANNER" --outfile=out/keycloak.js
+  ```
+
+  with `$BANNER` the comment `/*! keycloak-js 25.0.1 (Apache-2.0, Copyright Red Hat, Inc. and/or its affiliates) with
+  js-sha256 0.11.1 (MIT) and jwt-decode 4.0.0 (MIT), see keycloak.js.LICENSE.txt - https://github.com/keycloak/keycloak
+  */` (on one line). `keycloak.js.LICENSE.txt` holds the license files of the three packages: `LICENSE.txt` of
+  `keycloak-js` and of `js-sha256`, and `LICENSE` of `jwt-decode`. The page loads it only when it logs in.
 - `or-vaadin.js`, `or-theme.css`, `rrule.js` and `fonts/` are built from the packages that OpenRemote publishes, and
   from Vaadin's card, notification and progress bar, which neither the library nor the theme has anything for. In an
   empty folder `work/`, install them:

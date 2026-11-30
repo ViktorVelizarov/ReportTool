@@ -56,6 +56,9 @@ import org.slf4j.LoggerFactory;
  * The issuer is the address that the users reach Keycloak at, which behind OpenRemote's proxy is not the address that
  * the service reads from: {@code https://example.com/auth/realms/smartcity}, read from
  * {@code http://keycloak:8080/auth}.
+ *
+ * <p>The web interface logs in at that address too, with the manager's client {@code openremote}
+ * ({@link #pageLogin()}).
  */
 public final class AccessTokens implements Authenticator {
 
@@ -71,16 +74,37 @@ public final class AccessTokens implements Authenticator {
     private static final String INVALID = "the login is not valid";
 
     private final String keycloakUrl;
+    private final String serviceRealm;
     private final HttpClient http;
+    private final Map<String, String> issuers = new ConcurrentHashMap<>();
     private final Map<String, JWTProcessor<SecurityContext>> realms = new ConcurrentHashMap<>();
 
     /**
-     * @param keycloakUrl the address that the service reaches Keycloak at, with {@code /auth}
-     * @param http        the client that reads from Keycloak
+     * @param keycloakUrl  the address that the service reaches Keycloak at, with {@code /auth}
+     * @param serviceRealm the realm of the service user, which Keycloak has for sure: the issuer of its tokens tells
+     *                     the address that the users reach Keycloak at
+     * @param http         the client that reads from Keycloak
      */
-    public AccessTokens(String keycloakUrl, HttpClient http) {
+    public AccessTokens(String keycloakUrl, String serviceRealm, HttpClient http) {
         this.keycloakUrl = keycloakUrl;
+        this.serviceRealm = serviceRealm;
         this.http = http;
+    }
+
+    /**
+     * The page logs in at the address that the users reach Keycloak at, which is that of the issuer of the tokens
+     * without {@code /realms/{realm}}, such as {@code https://example.com/auth}.
+     *
+     * @throws IOException if Keycloak cannot be reached or does not know the realm of the service user
+     */
+    @Override
+    public PageLogin pageLogin() throws IOException, InterruptedException {
+        String issuer = issuerOf(serviceRealm);
+        String realmPath = REALMS + serviceRealm;
+        if (issuer == null || !issuer.endsWith(realmPath)) {
+            throw new IOException("Keycloak names no issuer for the realm of the service user, " + serviceRealm);
+        }
+        return new PageLogin(true, issuer.substring(0, issuer.length() - realmPath.length()), MANAGER_CLIENT);
     }
 
     @Override
@@ -129,18 +153,29 @@ public final class AccessTokens implements Authenticator {
         if (known != null) {
             return known;
         }
+        String issuer = issuerOf(realm);
+        if (issuer == null) {
+            throw new LoginException(INVALID + ": Keycloak has no realm " + realm);
+        }
         String keys = keycloakUrl + REALMS + realm + "/protocol/openid-connect/certs";
-        JWTProcessor<SecurityContext> checks = checks(issuerOf(realm), keys);
+        JWTProcessor<SecurityContext> checks = checks(issuer, keys);
         LOG.info("Checking the logins of the realm {} with the keys at {}", realm, keys);
         JWTProcessor<SecurityContext> raced = realms.putIfAbsent(realm, checks);
         return raced != null ? raced : checks;
     }
 
-    /** The issuer of the tokens of the realm, as Keycloak names it in the OpenID configuration of the realm. */
-    private String issuerOf(String realm) throws LoginException, IOException, InterruptedException {
+    /**
+     * The issuer of the tokens of the realm, as Keycloak names it in the OpenID configuration of the realm; null for a
+     * realm that Keycloak does not have.
+     */
+    private String issuerOf(String realm) throws IOException, InterruptedException {
+        String known = issuers.get(realm);
+        if (known != null) {
+            return known;
+        }
         HttpResponse<String> response = get(keycloakUrl + REALMS + realm + "/.well-known/openid-configuration");
         if (response.statusCode() == 404) {
-            throw new LoginException(INVALID + ": Keycloak has no realm " + realm);
+            return null;
         }
         if (response.statusCode() != 200) {
             throw new IOException("Keycloak answered " + response.statusCode() + " for the realm " + realm);
@@ -149,6 +184,7 @@ public final class AccessTokens implements Authenticator {
         if (issuer.isEmpty()) {
             throw new IOException("Keycloak names no issuer for the realm " + realm);
         }
+        issuers.put(realm, issuer);
         return issuer;
     }
 

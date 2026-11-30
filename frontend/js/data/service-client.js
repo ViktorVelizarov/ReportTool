@@ -10,6 +10,12 @@ export const ServiceClient = {
   /** The function that makes the calls, with the signature of fetch. The tests replace it. */
   fetch: (...args) => globalThis.fetch(...args),
 
+  /**
+   * The Authorization header of the calls, or undefined for none. The login of the page sets it (js/data/login.js);
+   * the page that the service prints for a PDF has no login of its own.
+   */
+  authorization: async () => undefined,
+
   /** The JSON that the service answers to a GET; parameters that are undefined are left out. */
   async getJson(path, params = {}) {
     return (await call(addressOf(path, params))).json();
@@ -59,11 +65,16 @@ const jsonRequest = (method, body) => ({
   body: JSON.stringify(body),
 });
 
-/** The answer of the service. It is an error when the service cannot be reached or does not answer with a success. */
+/**
+ * The answer of the service, to a call with the Authorization header of the login when there is one. It is an error
+ * when the service cannot be reached or does not answer with a success.
+ */
 async function call(address, init) {
+  const authorization = await ServiceClient.authorization();
+  const request = authorization ? { ...init, headers: { ...init?.headers, Authorization: authorization } } : init;
   let response;
   try {
-    response = await ServiceClient.fetch(address, init);
+    response = await ServiceClient.fetch(address, request);
   } catch {
     throw new Error('The report service cannot be reached');
   }

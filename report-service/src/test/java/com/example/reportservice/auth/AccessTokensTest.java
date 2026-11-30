@@ -26,7 +26,7 @@ class AccessTokensTest {
     @BeforeEach
     void setUp() throws IOException {
         keycloak = new FakeKeycloak("master", "smartcity");
-        tokens = new AccessTokens(keycloak.url(), HttpClient.newHttpClient());
+        tokens = new AccessTokens(keycloak.url(), "master", HttpClient.newHttpClient());
     }
 
     @AfterEach
@@ -138,5 +138,25 @@ class AccessTokensTest {
         keycloak.close();
 
         assertThrows(IOException.class, () -> login(token));
+    }
+
+    @Test
+    void tellsThePageToLogInAtTheAddressOfTheIssuerWithTheClientOfTheManager() throws Exception {
+        assertEquals(new PageLogin(true, FakeKeycloak.ISSUER_BASE, "openremote"), tokens.pageLogin());
+        tokens.pageLogin();
+        login(keycloak.token("master").signed());
+
+        assertEquals(List.of(
+                "GET /auth/realms/master/.well-known/openid-configuration",
+                "GET /auth/realms/master/protocol/openid-connect/certs"), keycloak.requests(), "read once");
+    }
+
+    @Test
+    void cannotTellThePageWhereToLogInWhenKeycloakDoesNotHaveTheRealmOfTheServiceUser() throws IOException {
+        try (FakeKeycloak other = new FakeKeycloak("smartcity")) {
+            AccessTokens elsewhere = new AccessTokens(other.url(), "master", HttpClient.newHttpClient());
+
+            assertThrows(IOException.class, elsewhere::pageLogin);
+        }
     }
 }
