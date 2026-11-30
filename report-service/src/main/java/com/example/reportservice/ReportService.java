@@ -12,6 +12,7 @@ import com.example.reportservice.model.ModelEndpoints;
 import com.example.reportservice.openremote.ManagerClient;
 import com.example.reportservice.openremote.ServiceRegistration;
 import com.example.reportservice.report.ReportEndpoints;
+import com.example.reportservice.web.BasePath;
 import com.example.reportservice.web.Router;
 import com.example.reportservice.web.StaticHandler;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -48,7 +49,8 @@ public final class ReportService {
         }
 
         ManagerClient manager = new ManagerClient(config);
-        HttpServer server = startServer(config.port(), manager, config.reportsDir(), config.insecureTls());
+        HttpServer server =
+                startServer(config.port(), config.basePath(), manager, config.reportsDir(), config.insecureTls());
         ServiceRegistration registration =
                 new ServiceRegistration(manager, describeService(config), config.globalService(), HEARTBEAT);
         registration.start();
@@ -58,16 +60,17 @@ public final class ReportService {
             server.stop(0);
         }));
         LOG.info("Saved reports are kept in {}", config.reportsDir().toAbsolutePath());
-        LOG.info("Listening on http://localhost:{}/", config.port());
+        LOG.info("Listening on port {}; the manager opens the web interface at {}/",
+                config.port(), config.serviceUrl());
     }
 
     /**
-     * What the service tells the manager about itself. The address of a global service ends in {@code {realm}}, which
-     * the manager replaces with the realm that is open in its UI: with the realm name for a super user
-     * ({@code /manufacturer}) and with {@code ?realm=manufacturer} for other users.
+     * What the service tells the manager about itself. Its address is {@code SERVICE_URL}; that of a global service
+     * ends in {@code {realm}}, which the manager replaces with the realm that is open in its UI: with the realm name
+     * for a super user ({@code /manufacturer}) and with {@code ?realm=manufacturer} for other users.
      */
     static ObjectNode describeService(Config config) throws IOException {
-        String homepage = "http://localhost:" + config.port() + (config.globalService() ? "/{realm}" : "/");
+        String homepage = config.serviceUrl() + (config.globalService() ? "/{realm}" : "/");
         return Json.object()
                 .put("serviceId", SERVICE_ID)
                 .put("label", "Report Studio")
@@ -79,11 +82,11 @@ public final class ReportService {
 
     /**
      * Starts the server for the data endpoints, the saved reports, the PDF export and, for every other path, the web
-     * interface. The reports are kept in {@code reportsDir}. The PDFs are made by Playwright's Chromium when it is
-     * installed.
+     * interface, all of them also under {@code basePath} (see {@link BasePath}). The reports are kept in
+     * {@code reportsDir}. The PDFs are made by Playwright's Chromium when it is installed.
      */
-    static HttpServer startServer(int port, ManagerClient manager, Path reportsDir, boolean insecureTls)
-            throws IOException {
+    static HttpServer startServer(int port, String basePath, ManagerClient manager, Path reportsDir,
+            boolean insecureTls) throws IOException {
         ReportEndpoints reports = new ReportEndpoints(reportsDir, Clock.systemUTC(), manager.realm());
         HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
         // the browser opens the web interface at this address, which is why the port is known only now
@@ -101,7 +104,7 @@ public final class ReportService {
         reports.register(router);
 
         server.setExecutor(Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("http-", 1).factory()));
-        router.register(server);
+        BasePath.serveUnder(router.register(server), basePath);
         server.start();
         return server;
     }

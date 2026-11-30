@@ -44,9 +44,33 @@ class ConfigTest {
         assertEquals("http://127.0.0.1:8081/auth", config.keycloakUrl());
         assertEquals("master", config.realm());
         assertEquals(5000, config.port());
+        assertEquals("http://localhost:5000", config.serviceUrl());
+        assertEquals("", config.basePath());
         assertFalse(config.insecureTls());
         assertFalse(config.globalService());
         assertEquals(Path.of("data/reports"), config.reportsDir());
+    }
+
+    @Test
+    void takesTheAddressOfTheServiceWithItsPathAsTheBasePath() {
+        Config local = Config.from(Map.of("OR_CLIENT_ID", "id", "OR_CLIENT_SECRET", "secret", "PORT", "6000")::get);
+        Config proxied = Config.from(Map.of("OR_CLIENT_ID", "id", "OR_CLIENT_SECRET", "secret",
+                "SERVICE_URL", "https://example.com/services/report-studio/")::get);
+
+        assertEquals("http://localhost:6000", local.serviceUrl(), "the address follows the port");
+        assertEquals("https://example.com/services/report-studio", proxied.serviceUrl());
+        assertEquals("/services/report-studio", proxied.basePath());
+    }
+
+    @Test
+    void refusesAnAddressOfTheServiceThatIsNotAWebAddress() {
+        for (String address : List.of("example.com/report-studio", "ftp://example.com", "https://example.com/?a=b",
+                "https://example.com/#top", "https:///report-studio", "http://exa mple.com")) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Config.from(Map.of(
+                    "OR_CLIENT_ID", "id", "OR_CLIENT_SECRET", "secret", "SERVICE_URL", address)::get), address);
+
+            assertTrue(e.getMessage().contains("SERVICE_URL"), address);
+        }
     }
 
     @Test

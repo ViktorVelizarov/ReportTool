@@ -1,6 +1,7 @@
 package com.example.reportservice.web;
 
 import com.example.reportservice.json.Json;
+import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
@@ -84,9 +85,11 @@ public final class Router {
     /**
      * Serves the routes on the server, and everything else through the fallback. A route is matched on whole path
      * segments, so {@code /assets} does not take {@code /assets-demo}, which a context of the server would.
+     *
+     * @return the context that serves them, to which filters can be added
      */
-    public void register(HttpServer server) {
-        server.createContext("/", this::handle);
+    public HttpContext register(HttpServer server) {
+        return server.createContext("/", this::handle);
     }
 
     private void handle(HttpExchange exchange) throws IOException {

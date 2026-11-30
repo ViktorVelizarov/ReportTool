@@ -1,6 +1,9 @@
 /**
  * The calls of the page to the report service, which serves the page and so is at the same address. The service answers
  * with JSON, and with {"error": "..."} and a status when it cannot.
+ *
+ * A call names its path from the service's own root, such as /assets. The service may be served under a path of its
+ * own, such as /services/report-studio behind OpenRemote's proxy, so every call goes to that path plus its own.
  */
 
 export const ServiceClient = {
@@ -27,14 +30,27 @@ export const ServiceClient = {
 
   /** The file (a Blob) that the service makes of a report that is posted to it as JSON. */
   async postForFile(path, body) {
-    return (await call(path, jsonRequest('POST', body))).blob();
+    return (await call(addressOf(path, {}), jsonRequest('POST', body))).blob();
   },
 };
 
-/** The address of a call: the path, with the parameters that are not undefined as its query. */
+/**
+ * The path that the service is served under, read from the path of the page, which is always one segment below it
+ * (/{realm}, / or /render.html): '' when the service is at the root of its host, /services/report-studio behind
+ * OpenRemote's proxy.
+ */
+export function basePathOf(pathname) {
+  return pathname.slice(0, pathname.lastIndexOf('/'));
+}
+
+/**
+ * The address of a call: the path under the base path of the page, with the parameters that are not undefined as its
+ * query. Without a page, as in the tests, the base path is ''.
+ */
 function addressOf(path, params) {
+  const base = globalThis.location ? basePathOf(globalThis.location.pathname) : '';
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined)).toString();
-  return query ? `${path}?${query}` : path;
+  return query ? `${base}${path}?${query}` : `${base}${path}`;
 }
 
 const jsonRequest = (method, body) => ({

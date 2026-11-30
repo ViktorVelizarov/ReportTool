@@ -25,7 +25,10 @@ running OpenRemote manager; see its README for the settings.
 **The realm.** A report is about the assets of one realm of OpenRemote, which the page reads from its address. When the
 manager shows the service in its Services page, it opens `http://localhost:5000/manufacturer` for a super user and
 `http://localhost:5000/?realm=smartcity` for any other user, and the page then shows the data of that realm. An address
-without a realm shows the realm of the service's own service user. The page asks the service for the asset model first; if that fails it says so, with a button to try again.
+without a realm shows the realm of the service's own service user. Behind OpenRemote's proxy the address has a path of
+its own (`https://localhost/services/report-studio/manufacturer`): the realm is the last segment of the path, and the
+page makes its calls to the service under that path (`js/data/service-client.js`). The page asks the service for the
+asset model first; if that fails it says so, with a button to try again.
 
 `?asOf=2026-10-04T12:00:00Z` fixes the moment the report is made for, which makes the pages repeatable (for example
 for screenshots). Otherwise it is the current time.

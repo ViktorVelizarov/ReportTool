@@ -1,6 +1,8 @@
 /**
- * The realm a report is about, read from the address of the page. The manager opens a global service at /{realm} for a
- * super user and at /?realm={realm} for any other user, so both are read; a realm in the query wins.
+ * The realm a report is about, read from the address of the page. The manager opens a global service at
+ * {address}/{realm} for a super user and at {address}/?realm={realm} for any other user, so both are read; a realm in
+ * the query wins. The address can have a path of its own (/services/report-studio behind OpenRemote's proxy), so the
+ * realm is the last segment of the path.
  */
 
 const REALM = /^[A-Za-z0-9_-]+$/;
@@ -9,6 +11,6 @@ const REALM = /^[A-Za-z0-9_-]+$/;
 export function realmOf({ pathname, search }) {
   const named = new URLSearchParams(search).get('realm');
   if (named) return REALM.test(named) ? named : undefined;
-  const [, segment, ...rest] = pathname.split('/');
-  return rest.length === 0 && REALM.test(segment ?? '') ? segment : undefined;
+  const segment = pathname.slice(pathname.lastIndexOf('/') + 1);
+  return REALM.test(segment) ? segment : undefined;
 }

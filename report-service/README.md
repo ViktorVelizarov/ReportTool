@@ -36,6 +36,7 @@ take precedence. Copy [.env.example](.env.example) to `.env` (git-ignored) to ge
 | `OR_MANAGER`        | `http://127.0.0.1:8080`      | Manager base URL                                                                                   |
 | `OR_KEYCLOAK`       | `http://127.0.0.1:8081/auth` | Keycloak base URL including `/auth`                                                                |
 | `PORT`              | `5000`                       | Port this service listens on                                                                       |
+| `SERVICE_URL`       | `http://localhost:{PORT}`    | The address that the manager opens the interface at, see [Web interface](#web-interface)           |
 | `REPORTS_DIR`       | `data/reports`               | The folder that the saved reports are kept in, see [Saved reports](#saved-reports)                 |
 | `OR_INSECURE_TLS`   | `false`                      | Skip TLS certificate verification, also in the browser of the PDF export. **Local testing only.**  |
 
@@ -54,9 +55,9 @@ on the Services page of every realm, and the data endpoints can read the realm t
 2. Put its credentials in `.env` with `OR_REALM=master` and `OR_GLOBAL_SERVICE=true`, and start the service.
 3. Select a realm in the manager and open Services, Report Studio.
 
-How it works: the service registers the address `http://localhost:{PORT}/{realm}`, and the manager replaces `{realm}`
-with the realm that is open. A super user gets the name of the realm (`http://localhost:5000/manufacturer`), any other
-user a query parameter (`http://localhost:5000/?realm=smartcity`), so the interface is served at both. The data
+How it works: the service registers the address `{SERVICE_URL}/{realm}`, and the manager replaces `{realm}` with the
+realm that is open. A super user gets the name of the realm (`http://localhost:5000/manufacturer`), any other user a
+query parameter (`http://localhost:5000/?realm=smartcity`), so the interface is served at both. The data
 endpoints take the realm as the query parameter `realm` (see below). Only a super user may read a realm other than its
 own, so the service user of a realm-scoped service cannot be used for this. The interface reads the realm from its
 address and sends it with every call.
@@ -94,11 +95,14 @@ form controls and theme are OpenRemote's own components, bundled. That code is l
 and the jar includes it, so the jar can only be distributed under that license too. The
 [frontend README](../frontend/README.md#license) explains this.
 
-The manager shows the interface inside its Services page by loading the `homepageUrl` the service registers. That is
-always `http://localhost:{PORT}/` for now (`http://localhost:{PORT}/{realm}` for a global service, see
-[Serving every realm](#serving-every-realm)), which suits local development (Chrome shows an `http://localhost` page
-inside an `https://localhost` manager). A deployment on another host would need this URL to be a setting, and the
-service to be served over HTTPS, or browsers block it as mixed content.
+The manager shows the interface inside its Services page by loading the `homepageUrl` the service registers:
+`{SERVICE_URL}/`, or `{SERVICE_URL}/{realm}` for a global service (see [Serving every realm](#serving-every-realm)).
+`SERVICE_URL` is `http://localhost:{PORT}` unless it is set, which suits local development (Chrome shows an
+`http://localhost` page inside an `https://localhost` manager). Anywhere else the interface has to be on the manager's
+host name and protocol, or browsers block it as mixed content, which is why OpenRemote's proxy serves it under a path of
+its own (see [Run in Docker](#run-in-docker)). The path of `SERVICE_URL`, such as `/services/report-studio`, is then the
+path that the service is served under: a request under it is handled as if the path were not there, a request without
+it as it is (`BasePath`), and the interface makes its calls under the path that it was opened at.
 
 ## Live OpenRemote data
 
@@ -301,7 +305,7 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
 - `web` - the small HTTP layer: `Router`, `Request` and `ApiException` (routing, parameters, bodies and error
   responses), `Binary` (an answer that is not JSON, such as a PDF), `NoContent` (an answer without a body, `204`) and
   `StaticHandler`, which serves the web interface. The router handles every request of the server and leaves what is
-  not a route to `StaticHandler`.
+  not a route to `StaticHandler`. `BasePath` serves all of it under the path of `SERVICE_URL` as well.
 - `openremote` - talking to the manager: `ManagerClient` (Keycloak service user login, token caching, REST calls in
   the realm of the service user), `ServiceRegistration` (registers, heartbeats and deregisters in
   `/api/{realm}/service`, or in `/api/master/service/global` for a global service) and `Ids` (the rules for asset IDs,

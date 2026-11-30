@@ -1,6 +1,8 @@
 package com.example.reportservice.config;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -14,6 +16,8 @@ import org.slf4j.LoggerFactory;
  * Service settings, read from environment variables and an optional {@code .env} file (environment wins).
  *
  * @param realm         the realm of the service user, which is also the realm that is read when a request names none
+ * @param serviceUrl    the address that the manager opens the web interface at, without a slash at the end, such as
+ *                      {@code https://example.com/services/report-studio} behind OpenRemote's proxy
  * @param globalService whether the service registers as a global service, which the manager shows in every realm
  * @param reportsDir    the folder in which the saved reports are kept
  */
@@ -24,6 +28,7 @@ public record Config(
         String clientId,
         String clientSecret,
         int port,
+        String serviceUrl,
         boolean insecureTls,
         boolean globalService,
         Path reportsDir) {
@@ -57,16 +62,45 @@ public record Config(
             throw new IllegalArgumentException("OR_GLOBAL_SERVICE=true needs OR_REALM=" + MASTER_REALM
                     + ": the manager only accepts global services from a super user of the master realm");
         }
+        int port = Integer.parseInt(optional(env, "PORT", "5000"));
         return new Config(
                 optional(env, "OR_MANAGER", "http://127.0.0.1:8080"),
                 optional(env, "OR_KEYCLOAK", "http://127.0.0.1:8081/auth"),
                 realm,
                 required(env, "OR_CLIENT_ID"),
                 required(env, "OR_CLIENT_SECRET"),
-                Integer.parseInt(optional(env, "PORT", "5000")),
+                port,
+                serviceUrl(optional(env, "SERVICE_URL", "http://localhost:" + port)),
                 Boolean.parseBoolean(optional(env, "OR_INSECURE_TLS", "false")),
                 globalService,
                 Path.of(optional(env, "REPORTS_DIR", "data/reports")));
+    }
+
+    /**
+     * The path that the service is served under: the path of {@link #serviceUrl}, such as
+     * {@code /services/report-studio}, or {@code ""} when the web interface is at the root of its host.
+     */
+    public String basePath() {
+        return URI.create(serviceUrl).getRawPath();
+    }
+
+    /** The address without a slash at the end, after checking that it is an http or https address without a query. */
+    private static String serviceUrl(String value) {
+        if (!isWebAddress(value)) {
+            throw new IllegalArgumentException("SERVICE_URL must be an http or https address without a query, such as "
+                    + "https://example.com/services/report-studio, not " + value);
+        }
+        return value.replaceAll("/+$", "");
+    }
+
+    private static boolean isWebAddress(String value) {
+        try {
+            URI uri = new URI(value);
+            return ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) && uri.getHost() != null
+                    && uri.getRawQuery() == null && uri.getRawFragment() == null;
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 
     /**
@@ -109,7 +143,8 @@ public record Config(
     @Override
     public String toString() {
         return "Config[managerUrl=" + managerUrl + ", keycloakUrl=" + keycloakUrl + ", realm=" + realm
-                + ", clientId=" + clientId + ", port=" + port + ", insecureTls=" + insecureTls
-                + ", globalService=" + globalService + ", reportsDir=" + reportsDir + "]";
+                + ", clientId=" + clientId + ", port=" + port + ", serviceUrl=" + serviceUrl
+                + ", insecureTls=" + insecureTls + ", globalService=" + globalService
+                + ", reportsDir=" + reportsDir + "]";
     }
 }
