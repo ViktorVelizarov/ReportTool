@@ -98,6 +98,23 @@ public final class FakeManager implements AutoCloseable {
         return this;
     }
 
+    /**
+     * Serves a file at {@code path} outside the API, such as the image of a logo, to anyone; every request for it is
+     * recorded as {@code "GET path"} with its authorization header.
+     */
+    public FakeManager serveFile(String path, String contentType, String content) {
+        server.createContext(path, exchange -> {
+            calls.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+            authHeaders.add(exchange.getRequestHeaders().getFirst("Authorization"));
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", contentType);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        return this;
+    }
+
     /** Answers the next {@code call} with this error status. */
     public FakeManager failOnce(String call, int status) {
         failures.put(call, status);

@@ -58,11 +58,6 @@ public final class ManagerClient {
         return config.realm();
     }
 
-    /** The address of the manager, without a trailing slash. */
-    public String managerUrl() {
-        return config.managerUrl();
-    }
-
     /**
      * Calls {@code /api/{realm}{path}} in the realm of the service user; a non-null body is sent as JSON. Returns the
      * parsed JSON response, or null if it was empty.
@@ -84,6 +79,30 @@ public final class ManagerClient {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         }
         return send(request);
+    }
+
+    /** A file of the manager: its content type, as the manager gives it, and its content. */
+    public record ManagerFile(String contentType, byte[] content) { }
+
+    /**
+     * The file that the manager serves at {@code path}, such as the image of a logo. It is a file that a browser loads
+     * without logging in, so no token is sent.
+     *
+     * @throws HttpStatusException on a non-2xx response
+     */
+    public ManagerFile file(String path) throws IOException, InterruptedException {
+        URI address;
+        try {
+            address = URI.create(config.managerUrl() + path);
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Not an address on the manager: " + path, e);
+        }
+        HttpResponse<byte[]> response = http.send(HttpRequest.newBuilder(address).timeout(TIMEOUT).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new HttpStatusException(response.statusCode(), response.body());
+        }
+        return new ManagerFile(response.headers().firstValue("Content-Type").orElse(""), response.body());
     }
 
     /**

@@ -169,6 +169,7 @@ has one, takes precedence over the descriptor's.
 | Endpoint | Description |
 |----------|-------------|
 | `/branding` | How the manager shows the realm: `{primaryColour, logo}`. The report uses them to look like the realm. |
+| `/branding/logo` | The image of the logo of the realm, when the logo is a file of the manager; `404` if the realm has none there. |
 
 The manager keeps the look of each realm in its configuration (`manager_config.json`, which an administrator edits on
 the manager's Configuration page): under `realms.{realm}` the `styles` that set the colours of the realm, and its
@@ -177,9 +178,12 @@ reads the configuration, which the manager gives to everyone, and passes on two 
 
 - `primaryColour` is the `--or-app-color4` of the `styles`, the colour the manager uses for the realm, as `#rgb` or
   `#rrggbb`. A colour in another notation (`red`, `rgb(...)`) is ignored.
-- `logo` is the address of the logo, which the browser loads. A path on the manager (`/images/logo.svg`) gets the
-  address of the manager (`OR_MANAGER`) in front of it, so that has to be an address the browser can reach; an
-  `http://` or `https://` address is passed as it is, and anything else is ignored.
+- `logo` is the address of the logo, which the browser loads. For a path on the manager
+  (`/api/master/configuration/manager/image/smartcity/logo.svg`) it is `branding/logo?realm={realm}`, relative to the
+  page: `/branding/logo` gets the image from the manager, without a token, since the manager gives it to everyone, and
+  passes it on when it is an image (anything else is a `502`). The browser could not always load it from the manager
+  itself: in a Docker stack `OR_MANAGER` is an address inside the stack. An `http://` or `https://` address is passed as
+  it is, and anything else is ignored.
 
 Each is left out of the answer when the realm has none, and the answer is `{}` for a manager that has no configuration
 (the manager then answers 204, as the one of `docker compose` does until someone saves a configuration). The page keeps
@@ -313,7 +317,7 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
 - `asset` - `AssetEndpoints` and the client that reads assets from `/api/{realm}/asset`, with the realm to read in the
   query.
 - `branding` - `BrandingEndpoints` and the client that reads the colour and logo of a realm from
-  `/api/{realm}/configuration/manager`.
+  `/api/{realm}/configuration/manager`, and gets the image of a logo that is a file of the manager.
 - `datapoint` - `DatapointEndpoints` and the client that reads attribute history, and checks that the realm has the
   asset.
 - `model` - `ModelEndpoints` and the client that reads the asset model (asset types and their attributes) from
