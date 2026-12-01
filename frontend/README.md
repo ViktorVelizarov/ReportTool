@@ -12,15 +12,18 @@ step, nothing to install) that the report service serves.
 
 ## Run
 
-The page needs the report service, which serves this folder at its root and answers the calls of the page:
+The page needs the report service, which serves this folder and answers the calls of the page. In OpenRemote's Docker
+stack the page is at `https://localhost/services/report-studio/`, behind the proxy of the stack, where it logs in (see
+"Run in Docker" in the [service README](../report-service/README.md#run-in-docker)). On a development machine, with
+`REQUIRE_LOGIN=false` in the `.env` of the service (see the login below):
 
 ```
 cd ../report-service
 ./gradlew run --console=plain      # http://localhost:5000/
 ```
 
-The build copies this folder into the service, so a change here needs a restart of the service. The service needs a
-running OpenRemote manager; see its README for the settings.
+The build copies this folder into the service, so a change here needs a restart of the service, or a new image in
+Docker. The service needs a running OpenRemote manager; see its README for the settings.
 
 **The login.** The service lets in only the calls of users who are logged in to OpenRemote, so the page logs in first
 (`js/data/login.js`), as the page of OpenRemote's ml-forecast service does: it asks the service whether a login is
@@ -240,7 +243,9 @@ service has for the realm and opens a report from it, and Delete removes the sav
   the report stays. A report that was never saved has nothing to delete, so the button is disabled. It is done one at a
   time with saving and opening, like those.
 - Not there yet: saved reports of one author: a report has no author, so everyone in the realm has the same ones, and
-  anyone who may save reports (the role `write:services`) can delete a report for all the others.
+  anyone who may save reports (the role `write:services`) can delete a report for all the others. Nor does the page
+  know who may save: a user without that role has Save and Delete all the same, and when they use one the service
+  refuses and the page says so ("could not be saved: this needs the role write:services").
 
 ## Layout
 
@@ -279,7 +284,8 @@ npm test
 
 Uses the built-in test runner of Node.js (developed with Node 24); there is nothing to install. The tests cover the
 state, the report model, the prompt and the text, the schedule, the request for a PDF, the placing of widgets on pages,
-the data layer (also the asset queries of the tree and the core that the components of OpenRemote ask), the saved
+the data layer (also the asset queries of the tree and the core that the components of OpenRemote ask), the login
+(with a fake of Keycloak's adapter), the saved
 reports (saving, opening, a time frame that moves on, a report that is saved again, deleting one, changes that are not
 saved), and the parts of the builder that need no browser: time windows, the
 keys, and the widget types with their default configs.

@@ -17,8 +17,9 @@ deregisters on shutdown. It serves the realm of its service user or, registered 
 - JDK 21 (the Gradle wrapper downloads Gradle itself)
 - A running OpenRemote manager and Keycloak
 - A **service user** in the realm you want to register in. Create one in the manager UI (Users, Service users).
-  Its client ID and secret are the credentials below. If registering fails with `HTTP 403`, give the user more roles.
-  To serve every realm it has to be a super user, see below.
+  Its client ID and secret are the credentials below. It needs the role `write:services`, which registering asks for,
+  and with `REQUIRE_LOGIN=false` also `read:assets` (see [Login](#login)). To serve every realm it has to be a super
+  user, see below.
 - For the PDF export: Playwright's Chromium, installed once with `./gradlew installBrowser`, see
   [PDF export](#pdf-export).
   The rest of the service works without it.
@@ -42,9 +43,14 @@ take precedence. Copy [.env.example](.env.example) to `.env` (git-ignored) to ge
 | `OR_INSECURE_TLS`   | `false`                      | Skip TLS certificate verification, also in the browser of the PDF export. **Local testing only.**  |
 | `REQUIRE_LOGIN`     | `true`                       | `false` lets every call in without a login, see [Login](#login). **Local development only.**       |
 
-The manager only accepts tokens whose issuer matches the `authServerUrl` it advertises at `/api/master/info`, so
-use the same host name for `OR_KEYCLOAK` that the manager and Keycloak are configured with (for example
-`localhost` when Keycloak runs behind the docker proxy at `https://localhost/auth`, `127.0.0.1` otherwise).
+Keycloak writes an address of its own into every token, the issuer. The manager only accepts tokens whose issuer
+matches the `authServerUrl` it advertises at `/api/master/info`, and this service checks the tokens of its users
+against the issuer that Keycloak names when the service asks it (see [Login](#login)). In OpenRemote's Docker stack
+Keycloak has a fixed address (`KC_HOSTNAME`, `https://{OR_HOSTNAME}/auth`), so its tokens have that issuer however
+Keycloak is reached, also at `http://keycloak:8080/auth` inside the stack. A Keycloak without a fixed address writes
+the address that it was called at: then use the same host name for `OR_KEYCLOAK` that the manager and Keycloak are
+configured with (for example `localhost` when Keycloak runs behind the docker proxy at `https://localhost/auth`,
+`127.0.0.1` otherwise).
 
 ## Serving every realm
 
@@ -131,6 +137,10 @@ Or build a start script with `./gradlew installDist` and run `build/install/repo
 The web interface is served at `http://localhost:5000/`. Stop with Ctrl-C to deregister cleanly. Logs go to the
 console; the format and level are in `src/main/resources/logback.xml`.
 
+The web interface can only log in behind OpenRemote's proxy (see [Run in Docker](#run-in-docker)), as Keycloak sends a
+user back after the login only to the manager's own host. To use it at `http://localhost:5000/`, start the service with
+`REQUIRE_LOGIN=false`, for development only (see [Login](#login)).
+
 ## Run in Docker
 
 The [docker](../docker) folder runs Report Studio the way OpenRemote's
@@ -153,7 +163,8 @@ To run it:
 2. From the root of the repository: `docker compose -p openremote -f docker/docker-compose.yml up -d --build`. The
    project name `openremote` is that of a stack started with OpenRemote's own file, whose volumes, with their data,
    this then uses; its containers are replaced.
-3. Open the manager at `https://localhost`, choose a realm and open Services, Report Studio.
+3. Open the manager at `https://localhost`, log in, choose a realm and open Services, Report Studio. The page uses the
+   login of the manager, so it opens without asking for one.
 
 In the stack the service reaches the manager and Keycloak by their names in it (`http://manager:8080`,
 `http://keycloak:8080/auth`) and registers `SERVICE_URL=https://{OR_HOSTNAME}/services/report-studio`, with the
@@ -162,13 +173,20 @@ In the stack the service reaches the manager and Keycloak by their names in it (
 `docker cp data/reports/. openremote-report-studio-1:/app/data/reports/` and then
 `docker exec -u root openremote-report-studio-1 chown -R report-studio:report-studio /app/data`.
 
+Report Studio is for the users of the manager, with their own login and roles (see [Login](#login)). The manager shows
+it on the Services page to users with the role `read:services`, which its composite role Read includes, and saving
+reports needs `write:services`, which Write includes. A user can also open it at its own address, such as
+`https://localhost/services/report-studio/?realm=smartcity`, and then logs in to that realm first. The service reads
+the keys that the tokens are signed with from Keycloak inside the stack; the issuer of the tokens is Keycloak's public
+address (see [Configuration](#configuration)).
+
 To add Report Studio to another OpenRemote stack, take the service `report-studio` and its volume from
 `docker-compose.yml`, add the two parts of `haproxy.cfg` that are marked "Report Studio" to the configuration of the
 stack's proxy (`HAPROXY_CONFIG`), and set `SERVICE_URL` to the address of the manager followed by
 `/services/report-studio`.
 
 The image is about 1.3 GB: Chromium and its libraries 0.8 GB, Java 0.3 GB and the libraries of the service 0.24 GB,
-nearly all of it Playwright's driver. A change of the code only builds a new layer of 1.4 MB. The service runs as the
+nearly all of it Playwright's driver. A change of the code only builds a new layer of 1.5 MB. The service runs as the
 user `report-studio`, the image has a health check that asks for the interface, and the compose file starts the
 container with `init: true`, which ends the processes of the browsers that make the PDFs. The log is
 `docker logs openremote-report-studio-1`.
@@ -407,8 +425,8 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
   handles every request of the server and leaves what is not a route to `StaticHandler`. `BasePath` serves all of it
   under the path of `SERVICE_URL` as well.
 - `auth` - who calls: `AccessTokens` checks the access tokens of Keycloak (see [Login](#login)), `User` is the user of
-  a call (realm, roles, super user), `Access` what a route asks (nothing, `read:services` or `write:services`), and
-  `Authenticator` finds the user of a call.
+  a call (realm, roles, super user), `Access` what a route asks (nothing, `read:services` or `write:services`),
+  `Authenticator` finds the user of a call, and `PageLogin` tells the web interface how to log in (`GET /login`).
 - `openremote` - talking to the manager: `ManagerClient` (Keycloak service user login, token caching, REST calls in
   the realm of the service user, or with `as` in the realm and with the token of a user, both a `ManagerApi`),
   `ServiceRegistration` (registers, heartbeats and deregisters in
@@ -431,5 +449,6 @@ A new feature is a new package next to `asset`, `datapoint` and `model`, with an
 `ReportService` registers on the router.
 
 Other resources in `src/main/resources`: `logback.xml`, which sets the log format and level. The web interface is not
-in this folder: the build adds it from `../frontend`. The tests mirror the packages, and `support` holds the fake
-manager and test server they share.
+in this folder: the build adds it from `../frontend`. The tests mirror the packages, and `support` holds what they
+share: the fake manager, a fake Keycloak that signs the access tokens of the tests, the users that the tests log in as
+(`Logins`), the test server, and `Pdfs`, which reads the pages of a PDF.
