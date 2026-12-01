@@ -40,8 +40,8 @@ class ReportServiceTest {
     }
 
     private static Config config(String serviceUrl, boolean globalService) {
-        return new Config("http://manager", "http://manager/auth", "master", "id", "secret", 5000, serviceUrl, List.of(), false,
-                globalService, true, Path.of("reports"));
+        return new Config("http://manager", "http://manager/auth", "master", "id", "secret", 5000, serviceUrl,
+                List.of(), false, globalService, true, Path.of("reports"));
     }
 
     @Test

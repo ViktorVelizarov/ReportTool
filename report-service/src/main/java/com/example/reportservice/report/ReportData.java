@@ -21,9 +21,9 @@ import java.util.TreeSet;
  * UI, so to a restricted user only the assets that are linked to them, with only the attributes that restricted users
  * may read.
  *
- * <p>A widget shows the attributes in its {@code attributeRefs}, and a table of chosen assets ({@code allOfType} false)
- * each of its {@code attributeNames} of each of its {@code assetIds}. A table of all the assets of a type shows the ones
- * that whoever reads it may read, so it shows nothing that a user may not read.
+ * <p>A widget shows the attributes in its {@code attributeRefs}, and a table of chosen assets ({@code allOfType}
+ * false) each of its {@code attributeNames} of each of its {@code assetIds}. A table of all the assets of a type shows
+ * the ones that whoever reads it may read, so it shows nothing that a user may not read.
  */
 final class ReportData {
 
@@ -90,7 +90,8 @@ final class ReportData {
         Set<AttributeRef> readable = new HashSet<>();
         for (JsonNode asset : assets == null ? List.<JsonNode>of() : assets) {
             String assetId = asset.path("id").asText("");
-            asset.path("attributes").fieldNames().forEachRemaining(name -> readable.add(new AttributeRef(assetId, name)));
+            asset.path("attributes").fieldNames()
+                    .forEachRemaining(name -> readable.add(new AttributeRef(assetId, name)));
         }
         return readable;
     }
