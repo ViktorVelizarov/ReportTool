@@ -353,4 +353,3 @@ or-vaadin-confirm-dialog::part(overlay) { min-width: min(36rem, 90vw); }
   .cover, .ai-block, .paper-foot { break-inside: avoid; }
   .descriptions h2 { break-after: avoid; }
 }
-}
