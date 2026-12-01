@@ -107,7 +107,8 @@ public final class ReportService {
      */
     static HttpServer startServer(int port, String basePath, List<String> frameAncestors, ManagerClient manager,
             Path reportsDir, boolean insecureTls, Authenticator logins) throws IOException {
-        ReportEndpoints reports = new ReportEndpoints(reportsDir, Clock.systemUTC());
+        ReportEndpoints reports =
+                new ReportEndpoints(reportsDir, Clock.systemUTC(), user -> manager.as(user.realm(), user.token()));
         HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
         // the browser opens the web interface at this address, which is why the port is known only now
         String address = "http://127.0.0.1:" + server.getAddress().getPort();

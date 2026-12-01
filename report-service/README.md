@@ -399,6 +399,18 @@ times `createdAt` and `updatedAt` (Unix milliseconds). The web interface checks 
 unique within a realm, upper and lower case ignored, because the author tells the reports apart by their name; a name
 that another report has is a `409`, for `POST` and for `PUT` alike.
 
+**Who sees a report.** The saved reports of a realm are shared by everyone who may use the realm, as OpenRemote asked,
+but a report is only there for a user who may read all the data that it shows (`ReportData`): the attributes in the
+`attributeRefs` of its widgets, and each of the `attributeNames` of each of the `assetIds` of a table of chosen assets.
+A table of all the assets of a type shows only what its reader may read, so it does not count. The service asks the
+manager which of them the user may read, as the user, in one query for all the reports of a list, so the manager's
+own rules decide: a restricted user, for example, sees only the reports of the attributes that restricted users may
+read of the assets that are linked to them. A report that is not there for the user is not in their list, and opening
+it, saving over it or removing it is a `404`, as for a report that does not exist. A user may only save a report whose
+data they may read (`403` otherwise). A super user may read every asset there is, so every report is there for them,
+also one with an asset that was deleted since, which they can then mend or remove. A report without data, such as one
+with only an image, is there for everyone.
+
 **Where they are kept.** In `REPORTS_DIR`, which is relative to the folder that the service is started from (so
 `report-service/data/reports` for `./gradlew run`) and is made at startup; the service does not start when it cannot.
 Each report is the file `{realm}/{id}.json`, written to a file of its own first and then moved into place, so that a
@@ -408,10 +420,9 @@ that it cannot hide the other reports. Keep the folder on a volume if the servic
 with the container.
 
 **Limits.** There is one service at a time: the files are guarded by a lock in the process, so two services on one
-folder could overwrite each other. A report can be 2 MB at most (`413`). A report has no author: the saved reports of a
-realm are shared by everyone who may use the realm, anyone of them with the role `write:services` can remove a report
-for all the others, and when two people save the same report the last save wins. A failure to read or write a file is
-a `500`, with the cause in the log.
+folder could overwrite each other. A report can be 2 MB at most (`413`). A report has no author: anyone who sees it
+and has the role `write:services` can change or remove it for all the others, and when two people save the same report
+the last save wins. A failure to read or write a file is a `500`, with the cause in the log.
 
 ## Test
 
@@ -455,7 +466,8 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
 - `export` - `PdfEndpoints` and the `PdfRenderer` that makes the PDF: `ChromiumPdfRenderer` has Playwright start its
   Chromium for every PDF and print the page.
 - `report` - `ReportEndpoints` and the `ReportStore` that keeps the saved reports as files; `ReportDraft` is a report
-  as it is sent to be saved, and checks it.
+  as it is sent to be saved, and checks it, and `ReportData` finds the data that a report shows and asks the manager
+  which of it a user may read.
 
 A new feature is a new package next to `asset`, `datapoint` and `model`, with an `...Endpoints` class that
 `ReportService` registers on the router.

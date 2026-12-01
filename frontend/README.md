@@ -243,7 +243,9 @@ service has for the realm and opens a report from it, and Delete removes the sav
   the report stays. A report that was never saved has nothing to delete, so the button is disabled. It is done one at a
   time with saving and opening, like those.
 - A saved report has no author: it is shared by everyone in the realm, as OpenRemote decided, and anyone who may save
-  reports (the role `write:services`) can change or delete it for all the others.
+  reports (the role `write:services`) can change or delete it for all the others. The menu lists only the reports whose
+  data the user may read in full; the service decides that (see "Who sees a report" in the
+  [service README](../report-service/README.md#saved-reports)).
 
 **Who may change the reports.** As Insights for a user without the role `write:insights`, a user without the role
 `write:services` only looks at the reports: the page knows it from the login (`logIn` in `js/data/login.js` gives
