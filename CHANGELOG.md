@@ -1,0 +1,44 @@
+# Changelog
+
+What changed in each version of Report Studio, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
+[semantic versioning](https://semver.org/spec/v2.0.0.html): 0.x while Report Studio is a prototype. A pull request adds
+its lines under "Unreleased"; a release turns that into the section of its version (see CONTRIBUTING.md).
+
+## [Unreleased]
+
+### Added
+
+- CI on GitHub Actions: every pull request and every change to master builds and tests the service and the web page,
+  and builds the Docker image and starts it. A version tag publishes the image to GitHub's container registry with a
+  GitHub release.
+- A pull request template, Dependabot for the libraries, the base images and the actions, and CONTRIBUTING.md on how
+  changes are made, checked and released.
+- US-29: a Docker image of Report Studio and a compose file that runs it in OpenRemote's stack, behind the stack's
+  proxy at `/services/report-studio`. The setting `SERVICE_URL` is the address the service registers with the manager,
+  and its path is the path the service is served under.
+
+### Changed
+
+- US-29: the page loads the logo of the realm through the service, because a browser cannot always reach the address
+  of the manager that the service uses.
+
+## [0.1.0] - 2026-11-26
+
+The first prototype, as it was when the history was rebuilt into pull requests #1 and #2.
+
+### Added
+
+- The report service: a Java 21 service that logs in as a service user, registers in the manager's service registry
+  (also as a global service for every realm) and gives the web page the assets, the asset model, the stored history
+  and the branding of a realm.
+- The web page: a report builder with the widgets of OpenRemote's Insights, in OpenRemote's design system, opened on
+  the manager's Services page in the realm that is open there.
+- Time frames: the last 7, 30 and 90 days, the last month and the last quarter, counted from the day the report is
+  made.
+- Saved reports, kept by the service for each realm, with a warning about unsaved changes and a confirmation before a
+  report is deleted.
+- PDF export: the service prints the report with Playwright's Chromium, so the PDF looks as the report does in Preview.
+- The colour and the logo of the realm on the page and in the report.
+- The dialogs to instruct the AI and to schedule a report, and the review of generated text. In this version the text
+  is written from templates, not by a language model, and schedules do not run yet.
