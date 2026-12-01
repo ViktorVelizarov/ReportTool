@@ -59,12 +59,6 @@ that formatted the whole code is in `.git-blame-ignore-revs`, so that `git blame
   libraries, the libraries of the web page are vendored with their versions (`frontend/vendor/README.md`), and the
   Docker image starts from fixed base images.
 
-## Dependency updates
-
-Dependabot (`.github/dependabot.yml`) looks every week for new versions of the service's libraries, the Docker base
-images and the actions of the pipeline, and opens a pull request for each. It is reviewed and merged like any other
-change, once CI passes.
-
 ## Releases
 
 Versions follow semantic versioning, `MAJOR.MINOR.PATCH`: 0.x while Report Studio is a prototype, with a new minor
