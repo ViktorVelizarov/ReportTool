@@ -5,7 +5,7 @@ import { AssetModelUtil, loadAssetModel, NUMERIC_VALUE_TYPES } from '../js/data/
 import { AssetService, lttb } from '../js/data/asset-service.js';
 import { realmOf } from '../js/data/realm.js';
 import { ReportContext } from '../js/data/report-context.js';
-import { ServiceClient } from '../js/data/service-client.js';
+import { basePathOf, ServiceClient } from '../js/data/service-client.js';
 import { getDefaultTimeWindowOptions, getTimeSelectionDates } from '../js/data/time-window.js';
 import {
   camelCaseToSentenceCase, getAttributeLabel, getAttributeValueAsString, mergeObjects, objectsEqual, resolveUnits,
@@ -54,10 +54,18 @@ test('the realm is read from the address: the path for a super user, the query f
   assert.equal(realm('/manufacturer?realm=smartcity'), 'smartcity', 'a realm in the query wins');
 });
 
+test('behind a proxy path the realm is the last segment of the path, or the query', () => {
+  const realm = address => realmOf(new URL(address, 'https://localhost'));
+
+  assert.equal(realm('/services/report-studio/manufacturer'), 'manufacturer');
+  assert.equal(realm('/services/report-studio/?realm=smartcity'), 'smartcity');
+  assert.equal(realm('/services/report-studio/'), undefined);
+});
+
 test('an address that names no realm, or something that is not a realm name, gives no realm', () => {
   const realm = address => realmOf(new URL(address, 'http://localhost:5000'));
 
-  for (const address of ['/', '/?realm=', '/?asOf=1', '/index.html', '/js/main.js', '/a/b', '/?realm=a.b',
+  for (const address of ['/', '/?realm=', '/?asOf=1', '/index.html', '/js/main.js', '/manufacturer/', '/?realm=a.b',
     '/?realm=a%2Fb', '/?realm=a%20b']) {
     assert.equal(realm(address), undefined, address);
   }
@@ -70,6 +78,35 @@ test('the parameters of a call are sent, except those that are undefined', async
   await ServiceClient.getJson('/model/assetInfos');
 
   assert.deepEqual(calls, ['/assets?realm=a+b&attributes=*', '/model/assetInfos']);
+});
+
+test('the base path is the path of the page without its last segment', () => {
+  assert.equal(basePathOf('/manufacturer'), '');
+  assert.equal(basePathOf('/'), '');
+  assert.equal(basePathOf('/render.html'), '');
+  assert.equal(basePathOf('/services/report-studio/manufacturer'), '/services/report-studio');
+  assert.equal(basePathOf('/services/report-studio/'), '/services/report-studio');
+});
+
+test('a page under a proxy path makes its calls under that path', async () => {
+  const fetch = ServiceClient.fetch;
+  const sent = [];
+  globalThis.location = new URL('https://localhost/services/report-studio/manufacturer?asOf=1');
+  try {
+    ServiceClient.fetch = async address => {
+      sent.push(address);
+      return { ok: true, status: 200, json: async () => ({}), blob: async () => new Blob() };
+    };
+    await ServiceClient.getJson('/assets', { realm: 'manufacturer' });
+    await ServiceClient.send('DELETE', '/reports/report-1');
+    await ServiceClient.postForFile('/export/pdf', {});
+  } finally {
+    delete globalThis.location;
+    ServiceClient.fetch = fetch;
+  }
+
+  assert.deepEqual(sent, ['/services/report-studio/assets?realm=manufacturer',
+    '/services/report-studio/reports/report-1', '/services/report-studio/export/pdf']);
 });
 
 test('an answer that is not a success is an error with the message of the service and its status', async () => {

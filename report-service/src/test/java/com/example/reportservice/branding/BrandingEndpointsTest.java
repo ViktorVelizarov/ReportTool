@@ -3,6 +3,7 @@ package com.example.reportservice.branding;
 import static com.example.reportservice.support.TestServer.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.reportservice.support.FakeManager;
@@ -62,9 +63,46 @@ class BrandingEndpointsTest {
         assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("application/json"));
         JsonNode branding = json(response);
         assertEquals("#29ABE2", branding.get("primaryColour").asText());
-        // the path of the logo is on the manager, so the browser gets the address at which it reaches the manager
-        assertTrue(branding.get("logo").asText().matches("http://127\\.0\\.0\\.1:\\d+/images/logo_manufacturer\\.svg"));
+        // the logo is a file of the manager, so the page gets it from this service, relative to the page
+        assertEquals("branding/logo?realm=manufacturer", branding.get("logo").asText());
         assertEquals(2, branding.size());
+    }
+
+    @Test
+    void servesTheLogoOfTheRealmFromTheManagerWithoutAToken() throws Exception {
+        manager.serveFile("/images/logo_manufacturer.svg", "image/svg+xml", "<svg/>");
+
+        HttpResponse<String> response = server.get("/branding/logo?realm=manufacturer");
+
+        assertEquals(200, response.statusCode());
+        assertEquals("image/svg+xml", response.headers().firstValue("Content-Type").orElse(""));
+        assertEquals("<svg/>", response.body());
+        assertTrue(manager.calls().contains("GET /images/logo_manufacturer.svg"));
+        assertNull(manager.authHeaders().getLast(), "a logo is public: the token of the service user stays home");
+    }
+
+    @Test
+    void hasNoLogoToServeWhenTheRealmHasNoneOnTheManager() throws Exception {
+        assertEquals(404, server.get("/branding/logo?realm=master").statusCode());
+
+        manager.respond(CALL, """
+                {"realms":{"manufacturer":{"logo":"https://example.org/logo.png"}}}""");
+        assertEquals(404, server.get("/branding/logo?realm=manufacturer").statusCode(), "the browser loads that one");
+    }
+
+    @Test
+    void servesOnlyALogoThatIsAnImage() throws Exception {
+        manager.serveFile("/images/logo_manufacturer.svg", "text/html", "<script>alert(1)</script>");
+
+        HttpResponse<String> response = server.get("/branding/logo?realm=manufacturer");
+
+        assertEquals(502, response.statusCode());
+        assertTrue(json(response).get("error").asText().contains("not an image"));
+    }
+
+    @Test
+    void reportsALogoThatTheManagerDoesNotHaveAsBadGateway() throws Exception {
+        assertEquals(502, server.get("/branding/logo?realm=manufacturer").statusCode());
     }
 
     @Test

@@ -28,7 +28,11 @@ class ReportServiceTest {
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     private static Config config(boolean globalService) {
-        return new Config("http://manager", "http://manager/auth", "master", "id", "secret", 5000, false,
+        return config("http://localhost:5000", globalService);
+    }
+
+    private static Config config(String serviceUrl, boolean globalService) {
+        return new Config("http://manager", "http://manager/auth", "master", "id", "secret", 5000, serviceUrl, false,
                 globalService, Path.of("reports"));
     }
 
@@ -55,12 +59,45 @@ class ReportServiceTest {
     }
 
     @Test
+    void registersTheAddressThatItIsGiven() throws Exception {
+        String address = "https://example.com/services/report-studio";
+
+        assertEquals(address + "/{realm}",
+                ReportService.describeService(config(address, true)).get("homepageUrl").asText());
+        assertEquals(address + "/", ReportService.describeService(config(address, false)).get("homepageUrl").asText());
+    }
+
+    @Test
+    void servesTheInterfaceAndTheDataUnderItsBasePathAsWell(@TempDir Path reports) throws Exception {
+        try (FakeManager manager = new FakeManager()
+                .respond("POST /asset/query", FakeManager.ASSETS)
+                .respond("POST /asset/count", "2")) {
+            HttpServer server =
+                    ReportService.startServer(0, "/services/report-studio", manager.client(), reports, false);
+            try {
+                int port = server.getAddress().getPort();
+
+                for (String page : List.of("/services/report-studio/", "/services/report-studio/manufacturer", "/")) {
+                    assertPage(get(port, page), page);
+                }
+                assertTrue(get(port, "/services/report-studio/assets").body().contains("\"total\":2"));
+                assertTrue(get(port, "/assets").body().contains("\"total\":2"), "as the browser of the PDFs asks");
+                assertEquals(200, get(port, "/services/report-studio/js/main.js").statusCode());
+                assertEquals("/services/report-studio/", get(port, "/services/report-studio")
+                        .headers().firstValue("Location").orElse(""));
+            } finally {
+                server.stop(0);
+            }
+        }
+    }
+
+    @Test
     void servesTheInterfaceAndTheDataFromOneServer(@TempDir Path reports) throws Exception {
         try (FakeManager manager = new FakeManager()
                 .respond("POST /asset/query", FakeManager.ASSETS)
                 .respond("POST /asset/count", "2")
                 .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
-            HttpServer server = ReportService.startServer(0, manager.client(), reports, false);
+            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false);
             try {
                 int port = server.getAddress().getPort();
 
@@ -99,7 +136,7 @@ class ReportServiceTest {
     @Test
     void keepsTheSavedReportsInTheFolderItWasGiven(@TempDir Path reports) throws Exception {
         try (FakeManager manager = new FakeManager()) {
-            HttpServer server = ReportService.startServer(0, manager.client(), reports, false);
+            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false);
             try {
                 int port = server.getAddress().getPort();
                 String report = "{\"name\":\"Weekly\",\"periodId\":\"last7\",\"template\":{\"widgets\":[]}}";
@@ -128,7 +165,7 @@ class ReportServiceTest {
                 .respond("POST /asset/query", FakeManager.ASSETS)
                 .respond("POST /asset/count", "2")
                 .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
-            HttpServer server = ReportService.startServer(0, manager.client(), reports, false);
+            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false);
             try {
                 HttpRequest request = HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/export/pdf"))

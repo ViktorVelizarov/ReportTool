@@ -56,8 +56,8 @@ const ASSET_INFOS = [
   },
 ];
 
-/** The look of the realm of the report, as the service gives it: the logo is an address at the manager. */
-export const BRANDING = { primaryColour: '#29ABE2', logo: 'https://localhost/images/logo_manufacturer.svg' };
+/** The look of the realm of the report, as the service gives it: the logo is an address of the service. */
+export const BRANDING = { primaryColour: '#29ABE2', logo: 'branding/logo?realm=manufacturer' };
 
 const attribute = (name, type, value, meta = {}) => ({ name, type, value, timestamp: NOW - HOUR, meta });
 const stored = { storeDataPoints: true };

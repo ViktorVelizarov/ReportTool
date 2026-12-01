@@ -19,6 +19,14 @@ record Branding(
         @JsonInclude(JsonInclude.Include.NON_NULL) String primaryColour,
         @JsonInclude(JsonInclude.Include.NON_NULL) String logo) {
 
+    /**
+     * Where the service serves a logo that is a file of the manager (see {@link BrandingEndpoints}): an address
+     * relative to the page, which is always one segment below the root of the service, also when the service is
+     * served under a path of its own. The browser cannot always reach the manager at the address the service has
+     * for it, such as {@code http://manager:8080} in a Docker stack.
+     */
+    static final String LOGO_ADDRESS = "branding/logo";
+
     /** The primary colour is the manager's {@code --or-app-color4}, set in the {@code styles} of the realm. */
     private static final Pattern PRIMARY_COLOUR =
             Pattern.compile("--or-app-color4\\s*:\\s*(#(?:[0-9a-fA-F]{3}){1,2})(?![0-9a-zA-Z])");
@@ -27,16 +35,25 @@ record Branding(
 
     /**
      * The branding of a realm. A setting that the realm leaves out is that of the {@code default} entry, as the
-     * manager merges them.
+     * manager merges them. The realm must be a valid realm name, since it becomes part of the address of the logo.
      *
-     * @param config     the manager's configuration; null if the manager has none, and then no realm has a branding
-     * @param managerUrl the address that the browser can reach the manager at, which the path of a logo is relative to
+     * @param config the manager's configuration; null if the manager has none, and then no realm has a branding
      */
-    static Branding of(JsonNode config, String realm, String managerUrl) {
-        JsonNode realms = config == null ? MissingNode.getInstance() : config.path("realms");
+    static Branding of(JsonNode config, String realm) {
+        JsonNode realms = realms(config);
         return new Branding(
                 primaryColour(setting(realms, realm, "styles")),
-                logo(setting(realms, realm, "logo"), managerUrl));
+                logo(setting(realms, realm, "logo"), realm));
+    }
+
+    /** The path of the logo of the realm on the manager, as {@code /images/logo.svg}; null if it has none there. */
+    static String logoOnManager(JsonNode config, String realm) {
+        String logo = setting(realms(config), realm, "logo");
+        return logo != null && logo.startsWith("/") ? logo : null;
+    }
+
+    private static JsonNode realms(JsonNode config) {
+        return config == null ? MissingNode.getInstance() : config.path("realms");
     }
 
     private static String setting(JsonNode realms, String realm, String name) {
@@ -62,13 +79,16 @@ record Branding(
         return colour;
     }
 
-    /** A path on the manager, as {@code /images/logo.svg}, or the address of an image elsewhere. */
-    private static String logo(String logo, String managerUrl) {
+    /**
+     * For a path on the manager, as {@code /images/logo.svg}, the address at which this service serves it; the address
+     * of an image elsewhere as it is.
+     */
+    private static String logo(String logo, String realm) {
         if (logo == null) {
             return null;
         }
         if (logo.startsWith("/")) {
-            return managerUrl + logo;
+            return LOGO_ADDRESS + "?realm=" + realm;
         }
         return ABSOLUTE_URL.matcher(logo).matches() ? logo : null;
     }

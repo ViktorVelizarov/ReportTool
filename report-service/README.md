@@ -36,6 +36,7 @@ take precedence. Copy [.env.example](.env.example) to `.env` (git-ignored) to ge
 | `OR_MANAGER`        | `http://127.0.0.1:8080`      | Manager base URL                                                                                   |
 | `OR_KEYCLOAK`       | `http://127.0.0.1:8081/auth` | Keycloak base URL including `/auth`                                                                |
 | `PORT`              | `5000`                       | Port this service listens on                                                                       |
+| `SERVICE_URL`       | `http://localhost:{PORT}`    | The address that the manager opens the interface at, see [Web interface](#web-interface)           |
 | `REPORTS_DIR`       | `data/reports`               | The folder that the saved reports are kept in, see [Saved reports](#saved-reports)                 |
 | `OR_INSECURE_TLS`   | `false`                      | Skip TLS certificate verification, also in the browser of the PDF export. **Local testing only.**  |
 
@@ -54,9 +55,9 @@ on the Services page of every realm, and the data endpoints can read the realm t
 2. Put its credentials in `.env` with `OR_REALM=master` and `OR_GLOBAL_SERVICE=true`, and start the service.
 3. Select a realm in the manager and open Services, Report Studio.
 
-How it works: the service registers the address `http://localhost:{PORT}/{realm}`, and the manager replaces `{realm}`
-with the realm that is open. A super user gets the name of the realm (`http://localhost:5000/manufacturer`), any other
-user a query parameter (`http://localhost:5000/?realm=smartcity`), so the interface is served at both. The data
+How it works: the service registers the address `{SERVICE_URL}/{realm}`, and the manager replaces `{realm}` with the
+realm that is open. A super user gets the name of the realm (`http://localhost:5000/manufacturer`), any other user a
+query parameter (`http://localhost:5000/?realm=smartcity`), so the interface is served at both. The data
 endpoints take the realm as the query parameter `realm` (see below). Only a super user may read a realm other than its
 own, so the service user of a realm-scoped service cannot be used for this. The interface reads the realm from its
 address and sends it with every call.
@@ -79,6 +80,48 @@ Or build a start script with `./gradlew installDist` and run `build/install/repo
 The web interface is served at `http://localhost:5000/`. Stop with Ctrl-C to deregister cleanly. Logs go to the
 console; the format and level are in `src/main/resources/logback.xml`.
 
+## Run in Docker
+
+The [docker](../docker) folder runs Report Studio the way OpenRemote's
+[guide for external services](https://docs.openremote.io/docs/developer-guide/external-services) runs a service: in a
+container of its own in the Docker Compose stack of the manager, behind the stack's proxy, at
+`https://{host}/services/report-studio`, so on the manager's host name and protocol.
+
+- `docker/Dockerfile` builds the image: the service with the interface in it, and Playwright's Chromium with the system
+  libraries it needs. Only the files that `docker/Dockerfile.dockerignore` names go into the build, so the image holds
+  no secret. From the root of the repository: `docker build -f docker/Dockerfile -t report-studio .`
+- `docker/docker-compose.yml` is OpenRemote's stack (`docker-compose.yml` of openremote/core) with Report Studio added:
+  the service `report-studio`, the volume `report-studio-data` for the saved reports, and the proxy with
+  `docker/haproxy.cfg`, which is OpenRemote's proxy configuration with a route that sends `/services/report-studio` to
+  the container.
+
+To run it:
+
+1. Create the service user as in [Serving every realm](#serving-every-realm), and copy `docker/.env.example` to
+   `docker/.env` (git-ignored) with its client ID and secret.
+2. From the root of the repository: `docker compose -p openremote -f docker/docker-compose.yml up -d --build`. The
+   project name `openremote` is that of a stack started with OpenRemote's own file, whose volumes, with their data,
+   this then uses; its containers are replaced.
+3. Open the manager at `https://localhost`, choose a realm and open Services, Report Studio.
+
+In the stack the service reaches the manager and Keycloak by their names in it (`http://manager:8080`,
+`http://keycloak:8080/auth`) and registers `SERVICE_URL=https://{OR_HOSTNAME}/services/report-studio`, with the
+`OR_HOSTNAME` of the stack (`localhost` unless it is set). The saved reports are in the volume, at
+`/app/data/reports`; those of a service that ran on its own are moved there with
+`docker cp data/reports/. openremote-report-studio-1:/app/data/reports/` and then
+`docker exec -u root openremote-report-studio-1 chown -R report-studio:report-studio /app/data`.
+
+To add Report Studio to another OpenRemote stack, take the service `report-studio` and its volume from
+`docker-compose.yml`, add the two parts of `haproxy.cfg` that are marked "Report Studio" to the configuration of the
+stack's proxy (`HAPROXY_CONFIG`), and set `SERVICE_URL` to the address of the manager followed by
+`/services/report-studio`.
+
+The image is about 1.3 GB: Chromium and its libraries 0.8 GB, Java 0.3 GB and the libraries of the service 0.24 GB,
+nearly all of it Playwright's driver. A change of the code only builds a new layer of 1.4 MB. The service runs as the
+user `report-studio`, the image has a health check that asks for the interface, and the compose file starts the
+container with `init: true`, which ends the processes of the browsers that make the PDFs. The log is
+`docker logs openremote-report-studio-1`.
+
 ## Web interface
 
 The interface is the [frontend](../frontend) folder, a static site. The build copies it into the `static` folder of the
@@ -94,11 +137,14 @@ form controls and theme are OpenRemote's own components, bundled. That code is l
 and the jar includes it, so the jar can only be distributed under that license too. The
 [frontend README](../frontend/README.md#license) explains this.
 
-The manager shows the interface inside its Services page by loading the `homepageUrl` the service registers. That is
-always `http://localhost:{PORT}/` for now (`http://localhost:{PORT}/{realm}` for a global service, see
-[Serving every realm](#serving-every-realm)), which suits local development (Chrome shows an `http://localhost` page
-inside an `https://localhost` manager). A deployment on another host would need this URL to be a setting, and the
-service to be served over HTTPS, or browsers block it as mixed content.
+The manager shows the interface inside its Services page by loading the `homepageUrl` the service registers:
+`{SERVICE_URL}/`, or `{SERVICE_URL}/{realm}` for a global service (see [Serving every realm](#serving-every-realm)).
+`SERVICE_URL` is `http://localhost:{PORT}` unless it is set, which suits local development (Chrome shows an
+`http://localhost` page inside an `https://localhost` manager). Anywhere else the interface has to be on the manager's
+host name and protocol, or browsers block it as mixed content, which is why OpenRemote's proxy serves it under a path of
+its own (see [Run in Docker](#run-in-docker)). The path of `SERVICE_URL`, such as `/services/report-studio`, is then the
+path that the service is served under: a request under it is handled as if the path were not there, a request without
+it as it is (`BasePath`), and the interface makes its calls under the path that it was opened at.
 
 ## Live OpenRemote data
 
@@ -165,6 +211,7 @@ has one, takes precedence over the descriptor's.
 | Endpoint | Description |
 |----------|-------------|
 | `/branding` | How the manager shows the realm: `{primaryColour, logo}`. The report uses them to look like the realm. |
+| `/branding/logo` | The image of the logo of the realm, when the logo is a file of the manager; `404` if the realm has none there. |
 
 The manager keeps the look of each realm in its configuration (`manager_config.json`, which an administrator edits on
 the manager's Configuration page): under `realms.{realm}` the `styles` that set the colours of the realm, and its
@@ -173,9 +220,12 @@ reads the configuration, which the manager gives to everyone, and passes on two 
 
 - `primaryColour` is the `--or-app-color4` of the `styles`, the colour the manager uses for the realm, as `#rgb` or
   `#rrggbb`. A colour in another notation (`red`, `rgb(...)`) is ignored.
-- `logo` is the address of the logo, which the browser loads. A path on the manager (`/images/logo.svg`) gets the
-  address of the manager (`OR_MANAGER`) in front of it, so that has to be an address the browser can reach; an
-  `http://` or `https://` address is passed as it is, and anything else is ignored.
+- `logo` is the address of the logo, which the browser loads. For a path on the manager
+  (`/api/master/configuration/manager/image/smartcity/logo.svg`) it is `branding/logo?realm={realm}`, relative to the
+  page: `/branding/logo` gets the image from the manager, without a token, since the manager gives it to everyone, and
+  passes it on when it is an image (anything else is a `502`). The browser could not always load it from the manager
+  itself: in a Docker stack `OR_MANAGER` is an address inside the stack. An `http://` or `https://` address is passed as
+  it is, and anything else is ignored.
 
 Each is left out of the answer when the realm has none, and the answer is `{}` for a manager that has no configuration
 (the manager then answers 204, as the one of `docker compose` does until someone saves a configuration). The page keeps
@@ -223,14 +273,14 @@ Chromium is not installed, the service starts all the same, says so in its log, 
 Playwright is not thread safe, so every PDF has a Playwright of its own; each starts Playwright's driver, a Node.js
 program that comes with it in the `driver-bundle` jar (218 MB, with Node.js for every platform), next to the browser.
 Playwright starts Chromium without its sandbox, which is its default. It was tried with Playwright 1.65.1 (Chrome for
-Testing 159) on Windows 11. A Linux container was not tried.
+Testing 159) on Windows 11 and in the Docker image (Ubuntu 24.04, see [Run in Docker](#run-in-docker)).
 
 **Limits.** A body can be 2 MB at most (`413`). At most two browsers run at a time and a request waits up to a minute
 for its turn (`503`). A PDF that is not ready within a minute is a `502`, and so is a page that cannot draw the report;
 the answer then has its message. As for the data endpoints, anyone who can reach the service can ask for a PDF, and the
 browser opens whatever the report refers to, such as the address of an image, from the machine of the service. With
-`OR_INSECURE_TLS=true` the browser accepts any TLS certificate, so that the logo of a realm can be on a manager with a
-self-signed one.
+`OR_INSECURE_TLS=true` the browser accepts any TLS certificate, so that an image can be on a server with a self-signed
+one.
 
 ## Saved reports
 
@@ -301,7 +351,7 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
 - `web` - the small HTTP layer: `Router`, `Request` and `ApiException` (routing, parameters, bodies and error
   responses), `Binary` (an answer that is not JSON, such as a PDF), `NoContent` (an answer without a body, `204`) and
   `StaticHandler`, which serves the web interface. The router handles every request of the server and leaves what is
-  not a route to `StaticHandler`.
+  not a route to `StaticHandler`. `BasePath` serves all of it under the path of `SERVICE_URL` as well.
 - `openremote` - talking to the manager: `ManagerClient` (Keycloak service user login, token caching, REST calls in
   the realm of the service user), `ServiceRegistration` (registers, heartbeats and deregisters in
   `/api/{realm}/service`, or in `/api/master/service/global` for a global service) and `Ids` (the rules for asset IDs,
@@ -309,7 +359,7 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
 - `asset` - `AssetEndpoints` and the client that reads assets from `/api/{realm}/asset`, with the realm to read in the
   query.
 - `branding` - `BrandingEndpoints` and the client that reads the colour and logo of a realm from
-  `/api/{realm}/configuration/manager`.
+  `/api/{realm}/configuration/manager`, and gets the image of a logo that is a file of the manager.
 - `datapoint` - `DatapointEndpoints` and the client that reads attribute history, and checks that the realm has the
   asset.
 - `model` - `ModelEndpoints` and the client that reads the asset model (asset types and their attributes) from

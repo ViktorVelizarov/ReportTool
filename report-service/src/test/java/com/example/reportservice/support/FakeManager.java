@@ -88,12 +88,30 @@ public final class FakeManager implements AutoCloseable {
     public ManagerClient client() {
         String url = "http://127.0.0.1:" + server.getAddress().getPort();
         return new ManagerClient(
-                new Config(url, url + "/auth", "master", "id", "secret", 0, false, false, Path.of("reports")));
+                new Config(url, url + "/auth", "master", "id", "secret", 0, "http://localhost:0", false, false,
+                        Path.of("reports")));
     }
 
     /** Answers {@code call}, e.g. {@code "POST /asset/count"}, with this JSON body. */
     public FakeManager respond(String call, String json) {
         responses.put(call, json);
+        return this;
+    }
+
+    /**
+     * Serves a file at {@code path} outside the API, such as the image of a logo, to anyone; every request for it is
+     * recorded as {@code "GET path"} with its authorization header.
+     */
+    public FakeManager serveFile(String path, String contentType, String content) {
+        server.createContext(path, exchange -> {
+            calls.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+            authHeaders.add(exchange.getRequestHeaders().getFirst("Authorization"));
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", contentType);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
         return this;
     }
 

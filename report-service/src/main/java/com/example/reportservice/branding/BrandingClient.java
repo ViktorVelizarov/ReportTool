@@ -1,6 +1,8 @@
 package com.example.reportservice.branding;
 
 import com.example.reportservice.openremote.ManagerClient;
+import com.example.reportservice.openremote.ManagerClient.ManagerFile;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 
 /**
@@ -18,6 +20,27 @@ final class BrandingClient {
 
     /** The branding of the realm; without colour or logo if the manager has no configuration or the realm sets none. */
     Branding branding(String realm) throws IOException, InterruptedException {
-        return Branding.of(manager.request("GET", "/configuration/manager", null), realm, manager.managerUrl());
+        return Branding.of(configuration(), realm);
+    }
+
+    /**
+     * The image of the logo of the realm when the logo is a file of the manager; null if the realm has none there.
+     *
+     * @throws IOException also if the manager answers with something that is not an image
+     */
+    ManagerFile logo(String realm) throws IOException, InterruptedException {
+        String path = Branding.logoOnManager(configuration(), realm);
+        if (path == null) {
+            return null;
+        }
+        ManagerFile file = manager.file(path);
+        if (!file.contentType().startsWith("image/")) {
+            throw new IOException("the logo of realm " + realm + " is not an image but " + file.contentType());
+        }
+        return file;
+    }
+
+    private JsonNode configuration() throws IOException, InterruptedException {
+        return manager.request("GET", "/configuration/manager", null);
     }
 }
