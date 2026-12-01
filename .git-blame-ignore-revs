@@ -1,0 +1,5 @@
+# Commits that only changed the format of the code. git blame skips them with
+# `git config blame.ignoreRevsFile .git-blame-ignore-revs`, and GitHub's blame view skips them by itself.
+
+# format the code as OpenRemote does, with google-java-format, Prettier and ESLint
+b0b3143e20333aba1c56dc66953fd8ef0f023990
