@@ -242,10 +242,16 @@ service has for the realm and opens a report from it, and Delete removes the sav
   the page. A report that the service does not have any more is as good as deleted; any other failure is a message, and
   the report stays. A report that was never saved has nothing to delete, so the button is disabled. It is done one at a
   time with saving and opening, like those.
-- Not there yet: saved reports of one author: a report has no author, so everyone in the realm has the same ones, and
-  anyone who may save reports (the role `write:services`) can delete a report for all the others. Nor does the page
-  know who may save: a user without that role has Save and Delete all the same, and when they use one the service
-  refuses and the page says so ("could not be saved: this needs the role write:services").
+- A saved report has no author: it is shared by everyone in the realm, as OpenRemote decided, and anyone who may save
+  reports (the role `write:services`) can change or delete it for all the others.
+
+**Who may change the reports.** As Insights for a user without the role `write:insights`, a user without the role
+`write:services` only looks at the reports: the page knows it from the login (`logIn` in `js/data/login.js` gives
+whether the user has the role of the manager's client) and keeps the report in Preview (`setReadOnly` in
+`js/state.js`). The toolbar then has no Edit, Save, Delete, Schedule or Generate text, the name cannot be changed, the
+menu of the saved reports has no New report, and Ctrl+S does nothing; the time frame can still be chosen and the report
+exported as a PDF. What changes on the page then cannot be saved, so it is never warned about. The service refuses the
+changes of such a user too (`403`), whatever the page shows.
 
 ## Layout
 

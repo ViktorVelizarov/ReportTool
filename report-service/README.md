@@ -99,13 +99,15 @@ of the realm comes in, and the keys are kept for five minutes.
 | `401`, with `WWW-Authenticate: Bearer` | The call has no token, or one that is not valid or has expired. Nothing is read, saved or deleted. |
 | `403` | The user lacks the role of the endpoint, or asks for a realm that they may not use, or OpenRemote does not let them read what they ask. |
 
-What a user may do follows the manager's rules and the roles that ml-forecast asks:
+What a user may do follows the manager's rules, and the roles work as those of Insights do, as OpenRemote asked:
 
 - **Roles.** Reading (the data, the asset model, the branding, the saved reports and the PDF export) needs the role
   `read:services`, which the manager asks as well to show its Services page. Saving and removing reports needs
-  `write:services`. Both are roles of the manager (of its client `openremote`); a user gets them in the manager with
-  their roles, and the composite roles Read and Write of the manager include them. The data needs the manager's own
-  role `read:assets` as well, which the manager checks itself (see below); Read includes it.
+  `write:services`, as changing a dashboard of Insights needs `write:insights`, and the web interface of a user without
+  it only shows the reports (see the [frontend README](../frontend/README.md#saved-reports)). Both are roles of the
+  manager (of its client `openremote`); a user gets them in the manager with their roles, and the composite roles Read
+  and Write of the manager include them. The data needs the manager's own role `read:assets` as well, which the manager
+  checks itself (see below); Read includes it.
 - **Realms.** A user may use the realm they are logged in to, and a super user (a user of the master realm with the
   realm role `admin`) every realm, as in the manager. A call that names no realm is about the realm of the user.
 - **The data of OpenRemote is read as the user.** The service reads the assets and their history from the manager with

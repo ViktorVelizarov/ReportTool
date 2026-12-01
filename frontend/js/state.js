@@ -52,6 +52,7 @@ export function initialState(asOf = Date.now()) {
     instructions: newInstructions(), // the answers to the questions of model/instructions.js, saved with the report
     schedule: null, // null | the schedule of model/schedule.js, which is saved with the report
     reportId: undefined, // the id of the saved report that is open; undefined for a report that was never saved
+    readOnly: false, // whether the user may only look at the reports, without the role write:services (setReadOnly)
     editMode: true,
     selectedId: undefined, // the id of the widget that is selected in the builder
     ai: null, // null | { status: 'loading' } | { status: 'ready', blocks: { id: { text, state } } }
@@ -105,9 +106,22 @@ export function setPeriod(state, periodId) {
 
 export const setName = (state, name) => (name === state.name ? state : { ...state, name });
 
-/** Switches between editing the report and seeing it as it is; no widget is selected when it is not edited. */
+/**
+ * Switches between editing the report and seeing it as it is; no widget is selected when it is not edited. A user who
+ * may only look at the reports does not edit them.
+ */
 export const setEditMode = (state, editMode) =>
-  (editMode === state.editMode ? state : { ...state, editMode, selectedId: editMode ? state.selectedId : undefined });
+  (editMode === state.editMode || (editMode && state.readOnly)
+    ? state
+    : { ...state, editMode, selectedId: editMode ? state.selectedId : undefined });
+
+/**
+ * Whether the user may only look at the reports, as a user without the role write:services, the way Insights is for a
+ * user without write:insights: the report is then always previewed, and there is nothing that could be saved.
+ */
+export const setReadOnly = (state, readOnly) => (readOnly
+  ? { ...state, readOnly, editMode: false, selectedId: undefined }
+  : { ...state, readOnly });
 
 /**
  * What the author told the AI about the report, kept without the spaces around the answers. It does not change what
@@ -134,7 +148,7 @@ export const newReport = state => withBaseline({
   schedule: null,
   selectedId: undefined,
   ai: null,
-  editMode: true,
+  editMode: !state.readOnly,
 });
 
 // --- Saved reports ---
@@ -182,11 +196,11 @@ export function loadReport(state, report, asOf) {
 
 /**
  * Whether the report has changes that are not saved: it is not what it was when it was last saved, opened or started,
- * and Save could keep it, which it cannot when it has no widget. The generated text is no part of it, as Save does not
- * keep that.
+ * and Save could keep it, which it cannot when it has no widget, nor for a user who may only look at the reports. The
+ * generated text is no part of it, as Save does not keep that.
  */
 export const hasUnsavedChanges = state =>
-  state.template.widgets.length > 0 && !objectsEqual(reportOf(state), state.baseline);
+  !state.readOnly && state.template.widgets.length > 0 && !objectsEqual(reportOf(state), state.baseline);
 
 // --- Generated text ---
 

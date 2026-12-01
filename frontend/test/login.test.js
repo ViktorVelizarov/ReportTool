@@ -33,9 +33,12 @@ function serviceAsking(login) {
   return calls;
 }
 
-/** A Keycloak adapter that records what the page asks of it, and renews its token to token-2 unless told to fail. */
-function fakeAdapter(renew = async () => {}) {
-  const seen = { options: undefined, init: undefined, updates: [], logins: 0 };
+/**
+ * A Keycloak adapter that records what the page asks of it, and renews its token to token-2 unless told to fail. Its
+ * user has the roles of the manager that are given.
+ */
+function fakeAdapter(renew = async () => {}, roles = ['read:services', 'write:services']) {
+  const seen = { options: undefined, init: undefined, updates: [], logins: 0, roles: [] };
   Login.adapter = async options => {
     seen.options = options;
     return {
@@ -52,6 +55,10 @@ function fakeAdapter(renew = async () => {}) {
       },
       login() {
         seen.logins += 1;
+      },
+      hasResourceRole(role, resource) {
+        seen.roles.push(`${resource} ${role}`);
+        return resource === 'openremote' && roles.includes(role);
       },
     };
   };
@@ -71,9 +78,10 @@ test('when the service asks for no login the page does not log in, and its calls
   const calls = serviceAsking({ required: false, keycloakUrl: null, clientId: null });
   const seen = fakeAdapter();
 
-  await logIn(new URL('https://localhost/services/report-studio/smartcity'));
+  const mayWrite = await logIn(new URL('https://localhost/services/report-studio/smartcity'));
   await ServiceClient.getJson('/assets');
 
+  assert.equal(mayWrite, true, 'without a login everyone may change the reports');
   assert.equal(seen.options, undefined, 'no adapter was made');
   assert.deepEqual(calls.map(call => [call.address, call.init?.headers?.Authorization]),
     [['/login', undefined], ['/assets', undefined]]);
@@ -99,6 +107,19 @@ test('the page logs in at the Keycloak of OpenRemote with the client of the mana
     timers[0].renew();
     assert.deepEqual(seen.updates, [20, 20], 'the open page renews its token every 10 seconds');
   });
+
+test('only a user with the role write:services of the manager may change the reports', async () => {
+  serviceAsking(LOGIN);
+  globalThis.setInterval = () => 0;
+  const address = new URL('https://localhost/services/report-studio/?realm=smartcity');
+
+  const writer = fakeAdapter();
+  assert.equal(await logIn(address), true);
+  assert.deepEqual(writer.roles, ['openremote write:services'], 'the role of the client of the manager');
+
+  fakeAdapter(async () => {}, ['read:services']);
+  assert.equal(await logIn(address), false, 'a user who may only read');
+});
 
 test('a PDF is asked for with a token that lasts longer than the minute that the service may take to make it',
   async () => {
