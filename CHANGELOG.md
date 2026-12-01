@@ -7,6 +7,10 @@ its lines under "Unreleased"; a release turns that into the section of its versi
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+The Docker deployment (US-29), the login (US-30), the AI text written by a language model (US-21), and CI/CD.
+
 ### Added
 
 - CI on GitHub Actions: every pull request and every change to master builds and tests the service and the web page,
