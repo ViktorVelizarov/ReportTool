@@ -1,6 +1,11 @@
 package com.example.reportservice.web;
 
+import com.example.reportservice.auth.Access;
+import com.example.reportservice.auth.Authenticator;
+import com.example.reportservice.auth.LoginException;
+import com.example.reportservice.auth.User;
 import com.example.reportservice.json.Json;
+import com.example.reportservice.openremote.HttpStatusException;
 import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
@@ -25,7 +30,14 @@ import org.slf4j.LoggerFactory;
  * <p>A {@link Handler} returns the response body, which is written as JSON (or as it is, when it is a {@link Binary},
  * or not at all when it is {@link NoContent}, which makes the status 204), or throws to report an error:
  * {@link ApiException} sets the status itself, an {@link IOException} (a failed or refused call to the manager) becomes
- * a 502, an interruption a 503 and any other unexpected failure a 500, each with a JSON {@code {"error": ...}} body.
+ * a 502, except a call that the manager refuses with 403, which it does to a user who may not read what was asked, and
+ * which stays a 403; an interruption becomes a 503 and any other unexpected failure a 500, each with a JSON
+ * {@code {"error": ...}} body.
+ *
+ * <p>Every route says who may call it ({@link Access}). For a route that needs a login, the {@link Authenticator} finds
+ * the user from the {@code Authorization} header before the handler runs, and the request is answered with 401 when
+ * it has no valid login and with 403 when the user lacks the role of the route; the handler gets the user with the
+ * request.
  *
  * <p>The router handles every request of the server. A path that is not a route goes to the fallback handler, which
  * by default answers 404, so that something else (the web interface) can serve all other paths. A path that is a route
@@ -43,43 +55,45 @@ public final class Router {
 
     private static final Logger LOG = LoggerFactory.getLogger(Router.class);
 
-    private record Route(String method, List<String> pattern, Handler handler) { }
+    private record Route(String method, List<String> pattern, Access access, Handler handler) { }
 
     private final List<Route> routes = new ArrayList<>();
     private final HttpHandler fallback;
+    private final Authenticator authenticator;
 
     /** A router that answers a path that is not a route with 404. */
-    public Router() {
+    public Router(Authenticator authenticator) {
         this(exchange -> {
             try (exchange) {
                 sendJson(exchange, 404, error("not found"));
             }
-        });
+        }, authenticator);
     }
 
     /** A router that leaves a path that is not a route to {@code fallback}, which must complete the exchange. */
-    public Router(HttpHandler fallback) {
+    public Router(HttpHandler fallback, Authenticator authenticator) {
         this.fallback = fallback;
+        this.authenticator = authenticator;
     }
 
     /** Adds a GET route. Segments in braces capture path parameters, e.g. {@code /assets/{id}}. */
-    public void get(String pattern, Handler handler) {
-        routes.add(new Route("GET", segments(pattern), handler));
+    public void get(String pattern, Access access, Handler handler) {
+        routes.add(new Route("GET", segments(pattern), access, handler));
     }
 
     /** Adds a POST route, which reads the body of the request with {@link Request#jsonBody()}. */
-    public void post(String pattern, Handler handler) {
-        routes.add(new Route("POST", segments(pattern), handler));
+    public void post(String pattern, Access access, Handler handler) {
+        routes.add(new Route("POST", segments(pattern), access, handler));
     }
 
     /** Adds a PUT route, which reads the body of the request with {@link Request#jsonBody()}. */
-    public void put(String pattern, Handler handler) {
-        routes.add(new Route("PUT", segments(pattern), handler));
+    public void put(String pattern, Access access, Handler handler) {
+        routes.add(new Route("PUT", segments(pattern), access, handler));
     }
 
     /** Adds a DELETE route, whose handler answers with {@link NoContent} when it has done its work. */
-    public void delete(String pattern, Handler handler) {
-        routes.add(new Route("DELETE", segments(pattern), handler));
+    public void delete(String pattern, Access access, Handler handler) {
+        routes.add(new Route("DELETE", segments(pattern), access, handler));
     }
 
     /**
@@ -122,7 +136,13 @@ public final class Router {
         int status = 200;
         Object body;
         try {
-            body = route.handler().handle(new Request(pathParams, queryParams(exchange), readBody(exchange)));
+            User user = route.access() == Access.PUBLIC ? null : user(exchange, route.access());
+            body = route.handler().handle(new Request(pathParams, queryParams(exchange), readBody(exchange), user));
+        } catch (LoginException e) {
+            status = 401;
+            body = error(e.getMessage());
+            exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
+            LOG.info("{} refused: {}", description, describe(e));
         } catch (ApiException e) {
             status = e.status();
             body = error(e.getMessage());
@@ -131,9 +151,15 @@ public final class Router {
             status = 503;
             body = error("interrupted");
         } catch (IOException e) {
-            status = 502;
-            body = error("OpenRemote request failed: " + summary(e));
-            LOG.warn("{} failed: {}", description, describe(e));
+            if (e instanceof HttpStatusException refused && refused.status() == 403) {
+                status = 403;
+                body = error("OpenRemote does not let you read this");
+                LOG.info("{} refused by OpenRemote: {}", description, e.getMessage());
+            } else {
+                status = 502;
+                body = error("OpenRemote request failed: " + summary(e));
+                LOG.warn("{} failed: {}", description, describe(e));
+            }
         } catch (RuntimeException e) {
             status = 500;
             body = error("internal error");
@@ -149,6 +175,15 @@ public final class Router {
                 sendJson(exchange, status, body);
             }
         }
+    }
+
+    /** The user who makes the request, who must have the role that the route asks. */
+    private User user(HttpExchange exchange, Access access) throws LoginException, IOException, InterruptedException {
+        User user = authenticator.authenticate(exchange.getRequestHeaders().getFirst("Authorization"));
+        if (!user.hasRole(access.role())) {
+            throw new ApiException(403, "this needs the role " + access.role());
+        }
+        return user;
     }
 
     /** Writes the body as JSON. The caller closes the exchange. */

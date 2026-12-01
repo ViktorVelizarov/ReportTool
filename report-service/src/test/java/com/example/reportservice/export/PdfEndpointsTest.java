@@ -3,9 +3,10 @@ package com.example.reportservice.export;
 import static com.example.reportservice.support.TestServer.json;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.example.reportservice.auth.User;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.example.reportservice.web.ApiException;
 import com.example.reportservice.web.Router;
@@ -25,16 +26,12 @@ class PdfEndpointsTest {
     private final List<String> realms = new ArrayList<>();
     private final List<Integer> widths = new ArrayList<>();
     private final List<JsonNode> reports = new ArrayList<>();
+    private final List<String> tokens = new ArrayList<>();
     private TestServer server;
 
     @BeforeEach
     void setUp() throws Exception {
-        server = serving((realm, width, report) -> {
-            realms.add(realm);
-            widths.add(width);
-            reports.add(report);
-            return PDF;
-        });
+        server = serving(this::recording, Logins.ADMIN);
     }
 
     @AfterEach
@@ -42,8 +39,21 @@ class PdfEndpointsTest {
         server.close();
     }
 
+    private byte[] recording(String realm, int width, JsonNode report, String token) {
+        realms.add(realm);
+        widths.add(width);
+        reports.add(report);
+        tokens.add(token);
+        return PDF;
+    }
+
     private static TestServer serving(PdfRenderer renderer) throws Exception {
-        Router router = new Router();
+        return serving(renderer, Logins.ADMIN);
+    }
+
+    /** The endpoint, which lets every request in as the user. */
+    private static TestServer serving(PdfRenderer renderer, User user) throws Exception {
+        Router router = new Router(Logins.as(user));
         new PdfEndpoints(renderer).register(router);
         return new TestServer(router::register);
     }
@@ -60,16 +70,27 @@ class PdfEndpointsTest {
         assertEquals(List.of(1798), widths);
         assertEquals("Weekly", reports.get(0).get("name").asText());
         assertTrue(reports.get(0).get("template").get("widgets").isArray(), "the renderer gets the whole report");
+        assertEquals(List.of("admin-token"), tokens, "the page that is printed reads as the user");
     }
 
     @Test
-    void readsTheRealmOfTheServiceUserWhenTheReportNamesNone() throws Exception {
+    void readsTheRealmOfTheUserWhenTheReportNamesNone() throws Exception {
         server.postForBytes("/export/pdf", "{\"name\":\"Weekly\"}");
         server.postForBytes("/export/pdf", "{\"realm\":null}");
 
-        assertEquals(2, realms.size());
-        assertNull(realms.get(0));
-        assertNull(realms.get(1));
+        assertEquals(List.of("master", "master"), realms);
+    }
+
+    @Test
+    void makesThePdfOfAReportOfTheirOwnRealmOnlyForAUserWhoIsNotASuperUser() throws Exception {
+        try (TestServer city = serving(this::recording, Logins.CITY_READER)) {
+            HttpResponse<String> refused = city.post("/export/pdf", "{\"realm\":\"manufacturer\",\"name\":\"Weekly\"}");
+
+            assertEquals(403, refused.statusCode());
+            assertEquals(200, city.postForBytes("/export/pdf", "{\"name\":\"Weekly\"}").statusCode());
+            assertEquals(List.of("smartcity"), realms, "nothing was made for the other realm");
+            assertEquals(List.of("reader-token"), tokens);
+        }
     }
 
     @Test
@@ -125,7 +146,7 @@ class PdfEndpointsTest {
 
     @Test
     void passesOnWhyThePdfCouldNotBeMade() throws Exception {
-        try (TestServer failing = serving((realm, width, report) -> {
+        try (TestServer failing = serving((realm, width, report, token) -> {
             throw new ApiException(502, "The PDF could not be made: the browser stopped");
         })) {
             HttpResponse<String> response = failing.post("/export/pdf", "{}");

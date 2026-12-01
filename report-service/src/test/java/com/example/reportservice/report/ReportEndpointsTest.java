@@ -6,9 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.example.reportservice.auth.User;
+import com.example.reportservice.json.Json;
+import com.example.reportservice.openremote.ManagerApi;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,7 +23,10 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,10 +49,34 @@ class ReportEndpointsTest {
 
     private TestServer server;
 
+    /** What each user may read, as the manager gives it to them: the names of the attributes by asset ID. */
+    private final Map<String, Map<String, List<String>>> readableBy = new ConcurrentHashMap<>();
+    /** The users that the manager was asked for, one for each query. */
+    private final List<String> askedFor = new CopyOnWriteArrayList<>();
+
+    /** The manager's API as the user: the assets of a query that the user may read, with those attributes. */
+    private ManagerApi managerAs(User user) {
+        return (method, path, query) -> {
+            askedFor.add(user.name());
+            Map<String, List<String>> readable = readableBy.getOrDefault(user.name(), Map.of());
+            ArrayNode assets = Json.object().arrayNode();
+            for (JsonNode id : query.path("ids")) {
+                List<String> names = readable.get(id.asText());
+                if (names != null) {
+                    ObjectNode attributes = assets.addObject().put("id", id.asText()).putObject("attributes");
+                    query.path("select").path("attributes").forEach(name -> {
+                        if (names.contains(name.asText())) attributes.putObject(name.asText());
+                    });
+                }
+            }
+            return assets;
+        };
+    }
+
     @BeforeEach
     void setUp() throws Exception {
-        Router router = new Router();
-        new ReportEndpoints(folder, Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC), "master")
+        Router router = new Router(Logins.as(Logins.ADMIN));
+        new ReportEndpoints(folder, Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC), this::managerAs)
                 .register(router);
         server = new TestServer(router::register);
     }
@@ -138,7 +171,90 @@ class ReportEndpointsTest {
     }
 
     @Test
-    void usesTheRealmOfTheServiceUserWhenTheRequestNamesNone() throws Exception {
+    void letsAUserWhoIsNotASuperUserReadOnlyTheReportsOfTheirRealmAndSaveOnlyWithTheRoleWriteServices()
+            throws Exception {
+        String weekly = save("/reports?realm=smartcity", REPORT);
+        String other = save("/reports?realm=manufacturer", report("Monthly"));
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC);
+        Router readerRouter = new Router(Logins.as(Logins.CITY_READER));
+        Router writerRouter = new Router(Logins.as(Logins.CITY_WRITER));
+        new ReportEndpoints(folder, clock, this::managerAs).register(readerRouter);
+        new ReportEndpoints(folder, clock, this::managerAs).register(writerRouter);
+
+        try (TestServer reader = new TestServer(readerRouter::register);
+             TestServer writer = new TestServer(writerRouter::register)) {
+            assertEquals(List.of("Weekly"), json(reader.get("/reports")).findValuesAsText("name"));
+            assertEquals(200, reader.get("/reports/" + weekly).statusCode());
+            for (HttpResponse<String> refused : List.of(
+                    reader.get("/reports?realm=manufacturer"),
+                    reader.get("/reports/" + other + "?realm=manufacturer"),
+                    reader.post("/reports", report("Daily")),
+                    reader.put("/reports/" + weekly, REPORT),
+                    reader.send("DELETE", "/reports/" + weekly),
+                    writer.send("DELETE", "/reports/" + other + "?realm=manufacturer"))) {
+                assertEquals(403, refused.statusCode(), refused.body());
+            }
+
+            assertEquals(200, writer.post("/reports", report("Daily")).statusCode());
+            assertEquals(204, writer.send("DELETE", "/reports/" + weekly).statusCode());
+        }
+        assertEquals(List.of("Daily"), names("/reports?realm=smartcity"));
+        assertEquals(List.of("Monthly"), names("/reports?realm=manufacturer"));
+    }
+
+    /** A report of a line chart of these attributes, each written as {@code assetId:name}. */
+    private static String withData(String name, String... attributes) {
+        StringBuilder refs = new StringBuilder();
+        for (String attribute : attributes) {
+            String[] parts = attribute.split(":");
+            refs.append(refs.isEmpty() ? "" : ",").append("{\"id\":\"").append(parts[0]).append("\",\"name\":\"")
+                    .append(parts[1]).append("\"}");
+        }
+        return "{\"name\":\"" + name + "\",\"periodId\":\"last7\",\"template\":{\"widgets\":[{\"id\":\"w1\","
+                + "\"widgetTypeId\":\"linechart\",\"widgetConfig\":{\"attributeRefs\":[" + refs + "]}}]}}";
+    }
+
+    @Test
+    void showsAReportOnlyToAUserWhoMayReadAllItsDataButEveryReportToASuperUser() throws Exception {
+        String lab = "5gONhfos3F5M9v8JcZSUoF";
+        String hall = "2bMjSx0iy1usC9KKhT24h9";
+        String rooms = save("/reports?realm=smartcity", withData("Rooms", lab + ":temperature", hall + ":humidity"));
+        String climate = save("/reports?realm=smartcity", withData("Lab", lab + ":temperature"));
+        save("/reports?realm=smartcity", report("Notes"));
+        readableBy.put("reader", Map.of(lab, List.of("temperature"), hall, List.of("co2")));
+        readableBy.put("writer", Map.of(lab, List.of("temperature")));
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC);
+        Router readerRouter = new Router(Logins.as(Logins.CITY_READER));
+        Router writerRouter = new Router(Logins.as(Logins.CITY_WRITER));
+        new ReportEndpoints(folder, clock, this::managerAs).register(readerRouter);
+        new ReportEndpoints(folder, clock, this::managerAs).register(writerRouter);
+
+        try (TestServer reader = new TestServer(readerRouter::register);
+             TestServer writer = new TestServer(writerRouter::register)) {
+            assertEquals(List.of("Lab", "Notes"), json(reader.get("/reports")).findValuesAsText("name"),
+                    "not Rooms, whose humidity the reader may not read");
+            assertEquals(1, askedFor.size(), "the manager is asked once for all the reports");
+            assertEquals(200, reader.get("/reports/" + climate).statusCode());
+            for (HttpResponse<String> hidden : List.of(
+                    reader.get("/reports/" + rooms),
+                    writer.put("/reports/" + rooms, withData("Rooms", lab + ":temperature")),
+                    writer.send("DELETE", "/reports/" + rooms))) {
+                assertEquals(404, hidden.statusCode(), hidden.body());
+            }
+
+            HttpResponse<String> unreadable = writer.post("/reports", withData("Hall", hall + ":humidity"));
+            assertEquals(403, unreadable.statusCode());
+            assertEquals("the report shows data that you may not read", json(unreadable).get("error").asText());
+            assertEquals(403, writer.put("/reports/" + climate, withData("Lab", hall + ":humidity")).statusCode());
+            assertEquals(200, writer.put("/reports/" + climate, withData("Lab", lab + ":temperature")).statusCode());
+        }
+        askedFor.clear();
+        assertEquals(List.of("Lab", "Notes", "Rooms"), names("/reports?realm=smartcity"), "a super user sees all");
+        assertEquals(List.of(), askedFor, "without asking the manager");
+    }
+
+    @Test
+    void usesTheRealmOfTheUserWhenTheRequestNamesNone() throws Exception {
         String id = save("/reports", REPORT);
 
         assertEquals(List.of("Weekly"), names("/reports"));

@@ -5,8 +5,10 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Serves the web interface, which the manager shows in an iframe. The files are read from the {@code static} folder of
@@ -15,6 +17,10 @@ import java.util.regex.Pattern;
  *
  * <p>Otherwise only files with a known extension are served, and every path segment must be a plain file name, so a
  * request cannot reach other resources of the classpath or list a folder.
+ *
+ * <p>Only the pages of the service's own address and of the manager may show the files in a frame
+ * ({@code Content-Security-Policy: frame-ancestors}), as OpenRemote's guide for external services recommends: another
+ * website cannot show the page of a user who is logged in under its own, to make them click on it.
  */
 public final class StaticHandler implements HttpHandler {
 
@@ -31,12 +37,20 @@ public final class StaticHandler implements HttpHandler {
 
     private static final Target PAGE = new Target(ROOT + INDEX, CONTENT_TYPES.get("html"));
 
-    /** @throws IOException if the interface is missing from the classpath */
-    public StaticHandler() throws IOException {
+    private final String contentSecurityPolicy;
+
+    /**
+     * @param frameAncestors the origins besides the service's own that may show the files in a frame, such as
+     *                       {@code https://manager.example.com}
+     * @throws IOException if the interface is missing from the classpath
+     */
+    public StaticHandler(List<String> frameAncestors) throws IOException {
         if (read(ROOT + INDEX) == null) {
             throw new IOException(
                     ROOT + INDEX + " is missing from the classpath: the build copies ../frontend into it");
         }
+        contentSecurityPolicy = String.join(" ", Stream.concat(Stream.of("frame-ancestors", "'self'"),
+                frameAncestors.stream()).toList());
     }
 
     @Override
@@ -57,7 +71,8 @@ public final class StaticHandler implements HttpHandler {
             headers.set("Content-Type", target.contentType());
             headers.set("Cache-Control", "no-cache");
             headers.set("X-Content-Type-Options", "nosniff");
-            // no X-Frame-Options: the manager embeds this page in an iframe
+            // no X-Frame-Options, which cannot name the manager, which embeds this page in an iframe
+            headers.set("Content-Security-Policy", contentSecurityPolicy);
             exchange.sendResponseHeaders(200, body.length);
             exchange.getResponseBody().write(body);
         }

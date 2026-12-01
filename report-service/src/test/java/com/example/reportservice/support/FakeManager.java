@@ -73,6 +73,7 @@ public final class FakeManager implements AutoCloseable {
     private final Map<String, JsonNode> lastBodies = new ConcurrentHashMap<>();
     private final Map<String, String> lastQueries = new ConcurrentHashMap<>();
     private final Map<String, String> lastRealms = new ConcurrentHashMap<>();
+    private final Map<String, String> lastAuthorizations = new ConcurrentHashMap<>();
     private final Map<String, String> responses = new ConcurrentHashMap<>();
     private final Map<String, Integer> failures = new ConcurrentHashMap<>();
 
@@ -87,9 +88,8 @@ public final class FakeManager implements AutoCloseable {
     /** A client that logs in to this fake and calls it. */
     public ManagerClient client() {
         String url = "http://127.0.0.1:" + server.getAddress().getPort();
-        return new ManagerClient(
-                new Config(url, url + "/auth", "master", "id", "secret", 0, "http://localhost:0", false, false,
-                        Path.of("reports")));
+        return new ManagerClient(new Config(url, url + "/auth", "master", "id", "secret", 0, "http://localhost:0",
+                List.of(), false, false, true, Path.of("reports")));
     }
 
     /** Answers {@code call}, e.g. {@code "POST /asset/count"}, with this JSON body. */
@@ -148,6 +148,11 @@ public final class FakeManager implements AutoCloseable {
         return lastRealms.get(call);
     }
 
+    /** The Authorization header of the most recent {@code call} that had one. */
+    public String lastAuthorization(String call) {
+        return lastAuthorizations.get(call);
+    }
+
     /** Polls until the condition holds; fails after 5 seconds. */
     public static void await(BooleanSupplier condition) throws InterruptedException {
         for (int i = 0; i < 250 && !condition.getAsBoolean(); i++) {
@@ -176,7 +181,11 @@ public final class FakeManager implements AutoCloseable {
         if (exchange.getRequestURI().getRawQuery() != null) {
             lastQueries.put(call, exchange.getRequestURI().getRawQuery());
         }
-        authHeaders.add(exchange.getRequestHeaders().getFirst("Authorization"));
+        String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+        authHeaders.add(authorization);
+        if (authorization != null) {
+            lastAuthorizations.put(call, authorization);
+        }
         calls.add(call);
 
         Integer failure = failures.remove(call);

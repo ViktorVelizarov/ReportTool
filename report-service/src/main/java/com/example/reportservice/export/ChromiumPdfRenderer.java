@@ -30,11 +30,16 @@ import org.slf4j.LoggerFactory;
  * the charts exactly as the author saw them. For every PDF it starts Playwright and a browser of their own, opens
  * {@code /render.html} of this service in it and has it print the page.
  *
- * <p>Before the page starts, this class sets {@code window.reportRenderRequest} to {@code {width, report}} in it, where
- * report is the report that was posted and width the width that the report has in Preview, and the page answers in
+ * <p>Before the page starts, this class sets {@code window.reportRenderRequest} to {@code {width, report, token}} in
+ * it, where report is the report that was posted, width the width that the report has in Preview and token the access
+ * token of the user who asks for the PDF (left out when no login is required), and the page answers in
  * {@code window.reportRenderResult} with {@code {scale}} when it is drawn, or {@code {error}}. The page is printed at
  * that scale, which makes the layout as wide as the paper (see {@code js/render.js} in the frontend). The page is laid
  * out as for print, in a window as wide as the report is in Preview, so that the PDF looks as the report does there.
+ *
+ * <p>The page sends the token with its calls to this service, as the web interface does, so that it reads the data of
+ * the report as the user. It sends it with no other call: an image of the report on another server is loaded as an
+ * image, which gets no token.
  *
  * <p>Playwright is not thread safe, so every PDF has a Playwright of its own that only the thread making it uses.
  */
@@ -99,13 +104,13 @@ public final class ChromiumPdfRenderer implements PdfRenderer {
     }
 
     @Override
-    public byte[] render(String realm, int width, JsonNode report) throws InterruptedException {
+    public byte[] render(String realm, int width, JsonNode report, String token) throws InterruptedException {
         if (!browsers.tryAcquire(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
             throw new ApiException(503, "Too many PDFs are being made: try again in a moment");
         }
         Instant started = Instant.now();
         try {
-            byte[] pdf = makePdf(realm, width, report, started.plus(timeout));
+            byte[] pdf = makePdf(realm, width, report, token, started.plus(timeout));
             long millis = Duration.between(started, Instant.now()).toMillis();
             LOG.info("Made a PDF of {} KB in {} ms", pdf.length / 1024, millis);
             return pdf;
@@ -117,7 +122,8 @@ public final class ChromiumPdfRenderer implements PdfRenderer {
         }
     }
 
-    private byte[] makePdf(String realm, int width, JsonNode report, Instant deadline) throws IOException {
+    private byte[] makePdf(String realm, int width, JsonNode report, String token, Instant deadline)
+            throws IOException {
         try (Playwright playwright = Playwright.create(new Playwright.CreateOptions().setEnv(env));
              Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
                      .setChannel(CHANNEL)
@@ -136,7 +142,7 @@ public final class ChromiumPdfRenderer implements PdfRenderer {
                 }
             });
             page.emulateMedia(new Page.EmulateMediaOptions().setMedia(Media.PRINT));
-            page.addInitScript(requestScript(width, report));
+            page.addInitScript(requestScript(width, report, token));
             page.navigate(pageAddress(realm));
 
             double scale = awaitScale(page, deadline);
@@ -150,13 +156,16 @@ public final class ChromiumPdfRenderer implements PdfRenderer {
     }
 
     private String pageAddress(String realm) {
-        return address + "/render.html" + (realm == null ? "" : "?realm=" + realm);
+        return address + "/render.html?realm=" + realm;
     }
 
     /** The script that gives the page its request before the page starts. */
-    private static String requestScript(int width, JsonNode report) throws IOException {
+    private static String requestScript(int width, JsonNode report, String token) throws IOException {
         ObjectNode request = Json.object().put("width", width);
         request.set("report", report);
+        if (token != null) {
+            request.put("token", token);
+        }
         // the JSON of the request as the text of a string, which the page parses
         String text = new String(Json.write(new String(Json.write(request), StandardCharsets.UTF_8)),
                 StandardCharsets.UTF_8);

@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.example.reportservice.auth.LoginException;
 import com.example.reportservice.support.FakeManager;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -36,7 +38,7 @@ class BrandingEndpointsTest {
     @BeforeEach
     void setUp() throws Exception {
         manager = new FakeManager().respond(CALL, CONFIG);
-        Router router = new Router();
+        Router router = new Router(Logins.as(Logins.ADMIN));
         new BrandingEndpoints(manager.client()).register(router);
         server = new TestServer(router::register);
     }
@@ -82,6 +84,20 @@ class BrandingEndpointsTest {
     }
 
     @Test
+    void servesTheLogoToAnyoneButTheBrandingOnlyToAUserWhoIsLoggedIn() throws Exception {
+        manager.serveFile("/images/logo_manufacturer.svg", "image/svg+xml", "<svg/>");
+        Router router = new Router(authorization -> {
+            throw new LoginException("a login is needed");
+        });
+        new BrandingEndpoints(manager.client()).register(router);
+
+        try (TestServer anyone = new TestServer(router::register)) {
+            assertEquals(200, anyone.get("/branding/logo?realm=manufacturer").statusCode());
+            assertEquals(401, anyone.get("/branding?realm=manufacturer").statusCode());
+        }
+    }
+
+    @Test
     void hasNoLogoToServeWhenTheRealmHasNoneOnTheManager() throws Exception {
         assertEquals(404, server.get("/branding/logo?realm=master").statusCode());
 
@@ -119,10 +135,10 @@ class BrandingEndpointsTest {
     }
 
     @Test
-    void readsTheRealmOfTheServiceUserWithoutARealmParameter() throws Exception {
+    void readsTheRealmOfTheUserWithoutARealmParameter() throws Exception {
         JsonNode config = json(server.get("/branding"));
 
-        // the service user is in the master realm, which this configuration does not know
+        // the user is in the master realm, which this configuration does not know
         assertEquals(0, config.size());
 
         assertEquals("#FF0000", brandingFor("master", """

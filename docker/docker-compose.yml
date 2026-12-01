@@ -120,5 +120,8 @@ services:
       OR_CLIENT_ID: ${REPORT_STUDIO_CLIENT_ID:?Set REPORT_STUDIO_CLIENT_ID in docker/.env}
       OR_CLIENT_SECRET: ${REPORT_STUDIO_CLIENT_SECRET:?Set REPORT_STUDIO_CLIENT_SECRET in docker/.env}
       SERVICE_URL: https://${OR_HOSTNAME:-localhost}/services/report-studio
+      # Behind the proxy the manager has the service's own address, which may show the page in a frame anyway; the
+      # address above, inside the stack, is no page's. See "Web interface" in report-service/README.md.
+      FRAME_ANCESTORS: ${FRAME_ANCESTORS:-}
     volumes:
       - report-studio-data:/app/data

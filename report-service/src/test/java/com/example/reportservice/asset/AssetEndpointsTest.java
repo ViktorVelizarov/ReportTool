@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.reportservice.support.FakeManager;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -29,7 +30,7 @@ class AssetEndpointsTest {
                 .respond(QUERY, FakeManager.ASSETS)
                 .respond("POST /asset/count", "8")
                 .respond("GET /asset/" + ID, FakeManager.ASSET);
-        Router router = new Router();
+        Router router = new Router(Logins.as(Logins.ADMIN));
         new AssetEndpoints(manager.client()).register(router);
         server = new TestServer(router::register);
     }
@@ -38,6 +39,25 @@ class AssetEndpointsTest {
     void tearDown() {
         server.close();
         manager.close();
+    }
+
+    @Test
+    void readsTheRealmOfTheUserAndRefusesAnotherRealmToAUserWhoIsNotASuperUser() throws Exception {
+        Router router = new Router(Logins.as(Logins.CITY_READER));
+        new AssetEndpoints(manager.client()).register(router);
+
+        try (TestServer city = new TestServer(router::register)) {
+            assertEquals(200, city.get("/assets").statusCode());
+            assertEquals("smartcity", manager.lastBody(QUERY).get("realm").get("name").asText());
+            assertEquals("smartcity", manager.lastRealm(QUERY), "the API of the realm of the user");
+            assertEquals("Bearer reader-token", manager.authHeaders().getLast(), "with the token of the user");
+
+            HttpResponse<String> refused = city.get("/assets?realm=manufacturer");
+            assertEquals(403, refused.statusCode());
+            assertEquals("you may not use the realm manufacturer", json(refused).get("error").asText());
+            assertEquals(403, city.get("/assets/" + ID + "?realm=manufacturer").statusCode());
+        }
+        assertEquals(List.of("POST /asset/count", QUERY), manager.calls(), "the other realm was not read");
     }
 
     @Test
@@ -90,7 +110,7 @@ class AssetEndpointsTest {
     }
 
     @Test
-    void readsTheRealmOfTheServiceUserByDefault() throws Exception {
+    void readsTheRealmOfTheUserByDefault() throws Exception {
         server.get("/assets");
 
         assertEquals("master", queriedRealm(QUERY));
@@ -115,7 +135,7 @@ class AssetEndpointsTest {
     }
 
     @Test
-    void callsTheManagerInTheRealmOfTheServiceUserWhicheverRealmIsRead() throws Exception {
+    void callsTheManagerAsTheUserInTheRealmTheyAreLoggedInToWhicheverRealmIsRead() throws Exception {
         // the manager checks a token against the realm in the path, so a token of master is not good for another path
         server.get("/assets?realm=smartcity");
         server.get("/assets/" + ID + "?realm=master");
@@ -123,6 +143,18 @@ class AssetEndpointsTest {
         assertEquals("master", manager.lastRealm(QUERY));
         assertEquals("master", manager.lastRealm("POST /asset/count"));
         assertEquals("master", manager.lastRealm("GET /asset/" + ID));
+        assertEquals(List.of("Bearer admin-token"), manager.authHeaders().stream().distinct().toList());
+        assertEquals(0, manager.tokenCalls(), "the service user did not log in");
+    }
+
+    @Test
+    void givesNoAssetThatOpenRemoteDoesNotLetTheUserRead() throws Exception {
+        manager.failOnce("GET /asset/" + ID, 403); // as to a restricted user, for an asset that is not linked to them
+
+        HttpResponse<String> response = server.get("/assets/" + ID);
+
+        assertEquals(404, response.statusCode());
+        assertEquals("asset not found", json(response).get("error").asText());
     }
 
     @Test
@@ -192,13 +224,16 @@ class AssetEndpointsTest {
     }
 
     @Test
-    void reportsManagerFailuresAsBadGateway() throws Exception {
-        manager.failOnce("POST /asset/count", 403);
+    void reportsManagerFailuresAsBadGatewayButARefusalOfTheUserAsForbidden() throws Exception {
+        manager.failOnce("POST /asset/count", 500);
+        HttpResponse<String> failed = server.get("/assets");
+        assertEquals(502, failed.statusCode());
+        assertTrue(json(failed).get("error").asText().contains("500"));
 
-        HttpResponse<String> response = server.get("/assets");
-
-        assertEquals(502, response.statusCode());
-        assertTrue(json(response).get("error").asText().contains("403"));
+        manager.failOnce("POST /asset/count", 403); // as to a user without the role read:assets
+        HttpResponse<String> refused = server.get("/assets");
+        assertEquals(403, refused.statusCode());
+        assertEquals("OpenRemote does not let you read this", json(refused).get("error").asText());
     }
 
     @Test

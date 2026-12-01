@@ -5,21 +5,14 @@ import com.example.reportservice.json.Json;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
-import java.net.Socket;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.Instant;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLEngine;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509ExtendedTrustManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,9 +20,13 @@ import org.slf4j.LoggerFactory;
  * Authenticated JSON client for the OpenRemote manager REST API ({@code /api/{realm}/...}).
  *
  * <p>Authenticates as a Keycloak service user (client credentials) and caches the access token until shortly
- * before it expires.
+ * before it expires. It calls the API as that service user, or, with {@link #as}, as a user who is logged in.
+ *
+ * <p>The manager checks a token against the realm in the path, so a token is only good for the API of its own realm,
+ * also when the user is a super user (a user of the master realm with the {@code admin} realm role). A super user reads
+ * another realm by naming it in the request, as the manager's own UI does: in an asset query.
  */
-public final class ManagerClient {
+public final class ManagerClient implements ManagerApi {
 
     private static final Logger LOG = LoggerFactory.getLogger(ManagerClient.class);
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -42,36 +39,40 @@ public final class ManagerClient {
 
     public ManagerClient(Config config) {
         this.config = config;
-        HttpClient.Builder builder = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .connectTimeout(TIMEOUT);
         if (config.insecureTls()) {
             LOG.warn("OR_INSECURE_TLS=true: TLS certificates are NOT verified");
-            builder.sslContext(trustAllContext());
         }
-        this.http = builder.build();
+        this.http = HttpClients.create(config.insecureTls());
     }
 
-    /** The realm of the service user: the one it logs in to, and the default realm of the service's endpoints. */
+    /** The realm of the service user: the one it logs in to. */
     public String realm() {
         return config.realm();
     }
 
-    /**
-     * Calls {@code /api/{realm}{path}} in the realm of the service user; a non-null body is sent as JSON. Returns the
-     * parsed JSON response, or null if it was empty.
-     *
-     * <p>The manager checks a token against the realm in the path, so a token is only good for the API of its own
-     * realm, also when the user is a super user (a user of the master realm with the {@code admin} realm role). A super
-     * user reads another realm by naming it in the request, as the manager's own UI does: in an asset query.
-     *
-     * @throws HttpStatusException on a non-2xx response
-     */
+    /** Calls the API as the service user, in its realm. */
+    @Override
     public JsonNode request(String method, String path, JsonNode body) throws IOException, InterruptedException {
-        String url = config.managerUrl() + "/api/" + config.realm() + path;
+        return call(config.realm(), token(), method, path, body);
+    }
+
+    /**
+     * The API as a user who is logged in to {@code realm}: the calls go to the API of that realm with the access token
+     * of the user, so the manager applies its own rules to them, as to the calls of its own UI: a user reads only their
+     * own realm, needs the role {@code read:assets}, and a restricted user reads only the assets that are linked to
+     * them, with only the attributes that may be read by restricted users. Without a token (REQUIRE_LOGIN=false) the
+     * calls are those of the service user.
+     */
+    public ManagerApi as(String realm, String token) {
+        return token == null ? this : (method, path, body) -> call(realm, token, method, path, body);
+    }
+
+    /** Calls {@code /api/{realm}{path}} with the token; a non-null body is sent as JSON. */
+    private JsonNode call(String realm, String token, String method, String path, JsonNode body)
+            throws IOException, InterruptedException {
+        String url = config.managerUrl() + "/api/" + realm + path;
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url))
-                .header("Authorization", "Bearer " + token());
+                .header("Authorization", "Bearer " + token);
         if (body != null) {
             request.header("Content-Type", "application/json")
                     .method(method, HttpRequest.BodyPublishers.ofByteArray(Json.write(body)));
@@ -148,25 +149,5 @@ public final class ManagerClient {
             throw new HttpStatusException(response.statusCode(), response.body());
         }
         return response.body().length > 0 ? Json.read(response.body()) : null;
-    }
-
-    /** Local testing only, e.g. the docker proxy's self-signed certificate. */
-    private static SSLContext trustAllContext() {
-        TrustManager trustAll = new X509ExtendedTrustManager() {
-            @Override public void checkClientTrusted(X509Certificate[] chain, String authType) { }
-            @Override public void checkServerTrusted(X509Certificate[] chain, String authType) { }
-            @Override public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) { }
-            @Override public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) { }
-            @Override public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) { }
-            @Override public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) { }
-            @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
-        };
-        try {
-            SSLContext context = SSLContext.getInstance("TLS");
-            context.init(null, new TrustManager[] {trustAll}, null);
-            return context;
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

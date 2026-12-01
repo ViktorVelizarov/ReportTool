@@ -39,8 +39,8 @@ final class ReportStore {
     private static final Logger LOG = LoggerFactory.getLogger(ReportStore.class);
     private static final TypeReference<SavedReport> SAVED_REPORT = new TypeReference<>() { };
     private static final String EXTENSION = ".json";
-    private static final Comparator<ReportSummary> BY_NAME =
-            Comparator.comparing((ReportSummary report) -> nameKey(report.name())).thenComparing(ReportSummary::id);
+    private static final Comparator<SavedReport> BY_NAME =
+            Comparator.comparing((SavedReport report) -> nameKey(report.name())).thenComparing(SavedReport::id);
 
     private final Path root;
     private final Clock clock;
@@ -57,8 +57,8 @@ final class ReportStore {
     }
 
     /** The reports of the realm, by name. */
-    synchronized List<ReportSummary> list(String realm) {
-        return readAll(realm).stream().map(SavedReport::summary).sorted(BY_NAME).toList();
+    synchronized List<SavedReport> list(String realm) {
+        return readAll(realm).stream().sorted(BY_NAME).toList();
     }
 
     synchronized Optional<SavedReport> find(String realm, String id) {

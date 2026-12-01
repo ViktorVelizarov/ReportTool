@@ -1,5 +1,6 @@
 package com.example.reportservice.branding;
 
+import com.example.reportservice.auth.Access;
 import com.example.reportservice.openremote.Ids;
 import com.example.reportservice.openremote.ManagerClient;
 import com.example.reportservice.openremote.ManagerClient.ManagerFile;
@@ -10,8 +11,10 @@ import com.example.reportservice.web.Router;
 import java.io.IOException;
 
 /**
- * The branding endpoints: {@code GET /branding} and {@code GET /branding/logo}. They read the realm of the
- * {@code realm} query parameter, or the realm of the service user if there is none.
+ * The branding endpoints: {@code GET /branding}, for users with the role {@code read:services}, and
+ * {@code GET /branding/logo}, for anyone, because a browser loads an image without the token of the user and the
+ * manager gives the logo to anyone as well. They read the realm of the {@code realm} query parameter; without it the
+ * branding is that of the realm of the user, and the logo that of the realm of the service user.
  */
 public final class BrandingEndpoints {
 
@@ -24,25 +27,21 @@ public final class BrandingEndpoints {
     }
 
     public void register(Router router) {
-        router.get("/branding", this::getBranding);
-        router.get("/" + Branding.LOGO_ADDRESS, this::getLogo);
+        router.get("/branding", Access.READ, this::getBranding);
+        router.get("/" + Branding.LOGO_ADDRESS, Access.PUBLIC, this::getLogo);
     }
 
     /** {@code GET /branding?realm=}: the primary colour and the logo of the realm, each only if the realm has one. */
     private Object getBranding(Request request) throws IOException, InterruptedException {
-        return branding.branding(realm(request));
+        return branding.branding(request.realm());
     }
 
     /** {@code GET /branding/logo?realm=}: the image of the logo of the realm, when it is a file of the manager. */
     private Object getLogo(Request request) throws IOException, InterruptedException {
-        ManagerFile logo = branding.logo(realm(request));
+        ManagerFile logo = branding.logo(request.query("realm", Ids.REALM, "realm", manager.realm()));
         if (logo == null) {
             throw new ApiException(404, "the realm has no logo on the manager");
         }
         return new Binary(logo.contentType(), logo.content());
-    }
-
-    private String realm(Request request) {
-        return request.query("realm", Ids.REALM, "realm", manager.realm());
     }
 }

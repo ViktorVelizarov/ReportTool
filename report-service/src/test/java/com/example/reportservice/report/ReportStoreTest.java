@@ -79,8 +79,8 @@ class ReportStoreTest {
         return ReportDraft.of(Json.read(body.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private static List<String> names(List<ReportSummary> reports) {
-        return reports.stream().map(ReportSummary::name).toList();
+    private static List<String> names(List<SavedReport> reports) {
+        return reports.stream().map(SavedReport::name).toList();
     }
 
     @Test

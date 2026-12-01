@@ -4,10 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.example.reportservice.auth.AccessTokens;
+import com.example.reportservice.auth.Authenticator;
 import com.example.reportservice.config.Config;
 import com.example.reportservice.export.ChromiumPdfRenderer;
 import com.example.reportservice.json.Json;
+import com.example.reportservice.support.FakeKeycloak;
 import com.example.reportservice.support.FakeManager;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.Pdfs;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
@@ -20,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -27,13 +32,16 @@ class ReportServiceTest {
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
+    /** Lets every request in as a super user. */
+    private static final Authenticator AS_ADMIN = Logins.as(Logins.ADMIN);
+
     private static Config config(boolean globalService) {
         return config("http://localhost:5000", globalService);
     }
 
     private static Config config(String serviceUrl, boolean globalService) {
-        return new Config("http://manager", "http://manager/auth", "master", "id", "secret", 5000, serviceUrl, false,
-                globalService, Path.of("reports"));
+        return new Config("http://manager", "http://manager/auth", "master", "id", "secret", 5000, serviceUrl,
+                List.of(), false, globalService, true, Path.of("reports"));
     }
 
     @Test
@@ -72,8 +80,8 @@ class ReportServiceTest {
         try (FakeManager manager = new FakeManager()
                 .respond("POST /asset/query", FakeManager.ASSETS)
                 .respond("POST /asset/count", "2")) {
-            HttpServer server =
-                    ReportService.startServer(0, "/services/report-studio", manager.client(), reports, false);
+            HttpServer server = ReportService.startServer(0, "/services/report-studio", List.of(), manager.client(),
+                    reports, false, AS_ADMIN);
             try {
                 int port = server.getAddress().getPort();
 
@@ -97,12 +105,13 @@ class ReportServiceTest {
                 .respond("POST /asset/query", FakeManager.ASSETS)
                 .respond("POST /asset/count", "2")
                 .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
-            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false);
+            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false, AS_ADMIN);
             try {
                 int port = server.getAddress().getPort();
 
                 assertTrue(get(port, "/assets").body().contains("\"total\":2"));
                 assertTrue(get(port, "/model/assetInfos").body().contains("RoomAsset"));
+                assertEquals("{\"required\":false,\"keycloakUrl\":null,\"clientId\":null}", get(port, "/login").body());
                 for (String page : List.of("/", "/manufacturer", "/smartcity")) {
                     assertPage(get(port, page), page);
                 }
@@ -136,7 +145,7 @@ class ReportServiceTest {
     @Test
     void keepsTheSavedReportsInTheFolderItWasGiven(@TempDir Path reports) throws Exception {
         try (FakeManager manager = new FakeManager()) {
-            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false);
+            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false, AS_ADMIN);
             try {
                 int port = server.getAddress().getPort();
                 String report = "{\"name\":\"Weekly\",\"periodId\":\"last7\",\"template\":{\"widgets\":[]}}";
@@ -148,7 +157,7 @@ class ReportServiceTest {
                 assertTrue(Files.isRegularFile(reports.resolve("manufacturer").resolve(id + ".json")));
                 assertTrue(get(port, "/reports?realm=manufacturer").body().contains(id));
                 assertEquals("[]", get(port, "/reports?realm=smartcity").body());
-                assertEquals("[]", get(port, "/reports").body(), "the realm of the service user has none of them");
+                assertEquals("[]", get(port, "/reports").body(), "the realm of the user has none of them");
                 assertEquals("Weekly", Json.read(get(port, "/reports/" + id + "?realm=manufacturer").body()
                         .getBytes(StandardCharsets.UTF_8)).get("name").asText());
                 assertEquals(200, send(port, "PUT", "/reports/" + id + "?realm=manufacturer", report).statusCode());
@@ -159,16 +168,21 @@ class ReportServiceTest {
     }
 
     @Test
-    void makesThePdfOfAReportWithTheWebInterfaceAndTheDataOfTheManager(@TempDir Path reports) throws Exception {
+    void makesThePdfOfAReportWithTheWebInterfaceAndTheDataOfTheManagerAsTheUser(@TempDir Path reports)
+            throws Exception {
         assumeTrue(ChromiumPdfRenderer.isInstalled(), "needs Playwright's Chromium: ./gradlew installBrowser");
-        try (FakeManager manager = new FakeManager()
-                .respond("POST /asset/query", FakeManager.ASSETS)
-                .respond("POST /asset/count", "2")
-                .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
-            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false);
+        try (FakeKeycloak keycloak = new FakeKeycloak("master");
+             FakeManager manager = new FakeManager()
+                     .respond("POST /asset/query", FakeManager.ASSETS)
+                     .respond("POST /asset/count", "2")
+                     .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
+            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false,
+                    new AccessTokens(keycloak.url(), "master", HttpClient.newHttpClient()));
             try {
+                String login = "Bearer " + keycloak.token("master").signed();
                 HttpRequest request = HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/export/pdf"))
+                        .header("Authorization", login)
                         .POST(HttpRequest.BodyPublishers.ofString(REPORT))
                         .build();
 
@@ -182,6 +196,45 @@ class ReportServiceTest {
                 assertEquals(1, Pdfs.pageCount(response.body()), "the cover, the text and the widget fit on one page");
                 assertTrue(manager.calls().contains("GET /model/assetInfos"), "the page read the asset model");
                 assertTrue(manager.calls().contains("POST /asset/query"), "the widget read the assets");
+                assertEquals(login, manager.lastAuthorization("POST /asset/query"), "as the user who asked");
+            } finally {
+                server.stop(0);
+            }
+        }
+    }
+
+    @Test
+    void letsInOnlyTheCallsOfAUserWhoIsLoggedInButShowsThePageToAnyone(@TempDir Path reports) throws Exception {
+        try (FakeKeycloak keycloak = new FakeKeycloak("smartcity");
+             FakeManager manager = new FakeManager()
+                     .respond("POST /asset/query", FakeManager.ASSETS)
+                     .respond("POST /asset/count", "2")) {
+            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false,
+                    new AccessTokens(keycloak.url(), "smartcity", HttpClient.newHttpClient()));
+            try {
+                int port = server.getAddress().getPort();
+                String login = "Bearer " + keycloak.token("smartcity").signed();
+                String report = "{\"name\":\"Weekly\",\"periodId\":\"last7\",\"template\":{\"widgets\":[]}}";
+
+                assertEquals(401, get(port, "/assets?realm=smartcity").statusCode());
+                assertEquals(401, send(port, "POST", "/reports?realm=smartcity", report).statusCode());
+                assertEquals(401, get(port, "/assets", "Bearer " + keycloak.token("smartcity").unsigned())
+                        .statusCode());
+                assertEquals(List.of(), manager.calls(), "nothing was read");
+                try (Stream<Path> saved = Files.list(reports)) {
+                    assertEquals(0, saved.count(), "nothing was saved");
+                }
+
+                assertTrue(get(port, "/assets", login).body().contains("\"total\":2"));
+                assertEquals("smartcity", manager.lastBody("POST /asset/query").path("realm").path("name").asText());
+                assertEquals("smartcity", manager.lastRealm("POST /asset/query"));
+                assertEquals(List.of(login), manager.authHeaders().stream().distinct().toList(), "read as the user");
+                assertEquals(0, manager.tokenCalls(), "the service user did not log in");
+                assertEquals(403, get(port, "/assets?realm=manufacturer", login).statusCode());
+                assertPage(get(port, "/smartcity"), "/smartcity");
+                assertEquals(200, get(port, "/js/main.js").statusCode());
+                assertEquals("{\"required\":true,\"keycloakUrl\":\"" + FakeKeycloak.ISSUER_BASE
+                        + "\",\"clientId\":\"openremote\"}", get(port, "/login").body(), "open to anyone");
             } finally {
                 server.stop(0);
             }
@@ -196,6 +249,14 @@ class ReportServiceTest {
 
     private static HttpResponse<String> get(int port, String path) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> get(int port, String path, String authorization)
+            throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("Authorization", authorization)
+                .build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
 

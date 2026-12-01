@@ -10,6 +10,13 @@ export const ServiceClient = {
   /** The function that makes the calls, with the signature of fetch. The tests replace it. */
   fetch: (...args) => globalThis.fetch(...args),
 
+  /**
+   * The Authorization header of a call whose token has to be valid for at least the seconds that it is given (a
+   * default when none are given), or undefined for none. The login of the page sets it (js/data/login.js), and the
+   * page that the service prints for a PDF to the token that the service gives it.
+   */
+  authorization: async _validForSeconds => undefined,
+
   /** The JSON that the service answers to a GET; parameters that are undefined are left out. */
   async getJson(path, params = {}) {
     return (await call(addressOf(path, params))).json();
@@ -28,11 +35,17 @@ export const ServiceClient = {
     await call(addressOf(path, params), { method });
   },
 
-  /** The file (a Blob) that the service makes of a report that is posted to it as JSON. */
+  /**
+   * The file (a Blob) that the service makes of a report that is posted to it as JSON. The service makes a PDF with
+   * the token of the call, in up to a minute, so the token has to be valid for longer than that.
+   */
   async postForFile(path, body) {
-    return (await call(addressOf(path, {}), jsonRequest('POST', body))).blob();
+    return (await call(addressOf(path, {}), jsonRequest('POST', body), FILE_TOKEN_SECONDS)).blob();
   },
 };
+
+/** How long the token of a call for a file has to be valid: longer than the minute that a PDF may take. */
+const FILE_TOKEN_SECONDS = 70;
 
 /**
  * The path that the service is served under, read from the path of the page, which is always one segment below it
@@ -59,11 +72,17 @@ const jsonRequest = (method, body) => ({
   body: JSON.stringify(body),
 });
 
-/** The answer of the service. It is an error when the service cannot be reached or does not answer with a success. */
-async function call(address, init) {
+/**
+ * The answer of the service, to a call with the Authorization header of the login when there is one, with a token that
+ * is valid for at least the seconds when they are given. It is an error when the service cannot be reached or does not
+ * answer with a success.
+ */
+async function call(address, init, tokenSeconds) {
+  const authorization = await ServiceClient.authorization(tokenSeconds);
+  const request = authorization ? { ...init, headers: { ...init?.headers, Authorization: authorization } } : init;
   let response;
   try {
-    response = await ServiceClient.fetch(address, init);
+    response = await ServiceClient.fetch(address, request);
   } catch {
     throw new Error('The report service cannot be reached');
   }

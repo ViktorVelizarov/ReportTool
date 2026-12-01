@@ -12,23 +12,38 @@ step, nothing to install) that the report service serves.
 
 ## Run
 
-The page needs the report service, which serves this folder at its root and answers the calls of the page:
+The page needs the report service, which serves this folder and answers the calls of the page. In OpenRemote's Docker
+stack the page is at `https://localhost/services/report-studio/`, behind the proxy of the stack, where it logs in (see
+"Run in Docker" in the [service README](../report-service/README.md#run-in-docker)). On a development machine, with
+`REQUIRE_LOGIN=false` in the `.env` of the service (see the login below):
 
 ```
 cd ../report-service
 ./gradlew run --console=plain      # http://localhost:5000/
 ```
 
-The build copies this folder into the service, so a change here needs a restart of the service. The service needs a
-running OpenRemote manager; see its README for the settings.
+The build copies this folder into the service, so a change here needs a restart of the service, or a new image in
+Docker. The service needs a running OpenRemote manager; see its README for the settings.
+
+**The login.** The service lets in only the calls of users who are logged in to OpenRemote, so the page logs in first
+(`js/data/login.js`), as the page of OpenRemote's ml-forecast service does: it asks the service whether a login is
+needed and where Keycloak is (`GET /login`), and then logs in with Keycloak's own adapter (`vendor/keycloak.js`, in the
+version that the manager uses) and the manager's client `openremote`. A user who is logged in to OpenRemote already, as
+in the manager around the page, gets in without seeing a login; any other user is sent to OpenRemote's login first and
+comes back to the page. Every call of the page then has the access token of the user, which the page renews when it
+has less than 20 seconds left and every 10 seconds while the page is open, as the manager does. When the login has
+ended the user is sent to log in again. The login only works with the page on the manager's own host, behind
+OpenRemote's proxy, because Keycloak sends users back only to the addresses of that host; for development without the
+proxy the service runs with `REQUIRE_LOGIN=false`, and the page then does not log in.
 
 **The realm.** A report is about the assets of one realm of OpenRemote, which the page reads from its address. When the
 manager shows the service in its Services page, it opens `http://localhost:5000/manufacturer` for a super user and
-`http://localhost:5000/?realm=smartcity` for any other user, and the page then shows the data of that realm. An address
-without a realm shows the realm of the service's own service user. Behind OpenRemote's proxy the address has a path of
-its own (`https://localhost/services/report-studio/manufacturer`): the realm is the last segment of the path, and the
-page makes its calls to the service under that path (`js/data/service-client.js`). The page asks the service for the
-asset model first; if that fails it says so, with a button to try again.
+`http://localhost:5000/?realm=smartcity` for any other user, and the page then shows the data of that realm. The user
+logs in to the realm in `?realm=`, or to master, the realm of the super users, when the address has none. An address
+without a realm shows the realm that the user is logged in to. Behind OpenRemote's proxy the address has a path of its
+own (`https://localhost/services/report-studio/manufacturer`): the realm is the last segment of the path, and the page
+makes its calls to the service under that path (`js/data/service-client.js`). The page asks the service for the asset
+model first; if that fails it says so, with a button to try again.
 
 `?asOf=2026-10-04T12:00:00Z` fixes the moment the report is made for, which makes the pages repeatable (for example
 for screenshots). Otherwise it is the current time.
@@ -119,7 +134,7 @@ closed repository. The alternative is a builder of our own that is written witho
 
 | Part | In the prototype |
 |------|------------------|
-| Assets, attributes and values | The assets of the realm and their current values, from the service (`GET /assets`, `GET /assets/{id}`), in OpenRemote's format (`js/data/asset-service.js`) |
+| Assets, attributes and values | The assets of the realm and their current values, from the service (`GET /assets`, `GET /assets/{id}`), in OpenRemote's format (`js/data/asset-service.js`). The service reads them as the user, so they are the ones that the manager shows the user: a restricted user has only the assets that are linked to them |
 | Look of the realm | The primary colour and the logo that the realm has in the manager's configuration (`GET /branding`, `js/data/branding.js`), read when the page starts. The colour goes on the whole theme, as the manager does for a realm; the logo is on the cover. A realm that sets none looks like OpenRemote, in green and without a logo |
 | Asset types and attributes | The asset model of the manager (`GET /model/assetInfos`): the types with their icons and colours, and the attributes with their value types and units. It is read once, when the page starts (`js/data/asset-model.js`) |
 | Data points | The stored history of an attribute, from the service. The service gives every point of a range, so the downsampling of a line chart is done in the browser. The data points per interval (one value per hour, day, week or month, for the bar chart) are made by the manager, through the service; the days, weeks and months are those of the clock of the manager's time zone. The newest point at or before a time (the line that carries the latest value on) is looked for backwards from the end of the history |
@@ -159,8 +174,11 @@ paper, which is the same when the report is being edited and the sidebar takes r
 `exportFileName`, from the name of the report and the moment it is made for.
 
 The service has a headless browser open `render.html`, which is this page again without the toolbar and the sidebar;
-`js/render.js` starts it. Before the page starts, the browser sets `window.reportRenderRequest = { width, report }`: the
-request, and the width in pixels that the report has in Preview, which is also the width of its window. The page turns
+`js/render.js` starts it. Before the page starts, the browser sets `window.reportRenderRequest` to
+`{ width, report, token }`: the request, the width in pixels that the report has in Preview, which is also the width
+of its window, and the access token of the user, which the page sends with its calls to the service, as this page does
+(there is none when the service needs no login). The export asks for the PDF with a token that is valid for at least
+70 seconds, longer than the service may take to make it (`postForFile` in `js/data/service-client.js`). The page turns
 the request into the state of a report (`stateOfPdfRequest`), shows it as in Preview, and waits until the widgets have
 their data and are drawn: nothing was fetched or loading for 300 ms. Then it puts the report on the pages and sets
 `window.reportRenderResult = { scale }`, or `{ error }` when it cannot draw the report. The browser prints the page at
@@ -224,8 +242,18 @@ service has for the realm and opens a report from it, and Delete removes the sav
   the page. A report that the service does not have any more is as good as deleted; any other failure is a message, and
   the report stays. A report that was never saved has nothing to delete, so the button is disabled. It is done one at a
   time with saving and opening, like those.
-- Not there yet: saved reports of one author: the service does not know who the author is, so everyone in the realm has
-  the same ones, and anyone can delete a report for all the others.
+- A saved report has no author: it is shared by everyone in the realm, as OpenRemote decided, and anyone who may save
+  reports (the role `write:services`) can change or delete it for all the others. The menu lists only the reports whose
+  data the user may read in full; the service decides that (see "Who sees a report" in the
+  [service README](../report-service/README.md#saved-reports)).
+
+**Who may change the reports.** As Insights for a user without the role `write:insights`, a user without the role
+`write:services` only looks at the reports: the page knows it from the login (`logIn` in `js/data/login.js` gives
+whether the user has the role of the manager's client) and keeps the report in Preview (`setReadOnly` in
+`js/state.js`). The toolbar then has no Edit, Save, Delete, Schedule or Generate text, the name cannot be changed, the
+menu of the saved reports has no New report, and Ctrl+S does nothing; the time frame can still be chosen and the report
+exported as a PDF. What changes on the page then cannot be saved, so it is never warned about. The service refuses the
+changes of such a user too (`403`), whatever the page shows.
 
 ## Layout
 
@@ -238,11 +266,11 @@ service has for the realm and opens a report from it, and Delete removes the sav
   the report was when it was last saved) and the actions that change it, as pure functions.
 - `js/builder/` - the dashboard builder, see above. `js/ui/builder.js` connects it to the state: the builder elements
   get copies of the template, and their events change the state.
-- `js/data/` - what the page knows of OpenRemote: the realm of the address (`realm.js`), the calls to the report
-  service (`service-client.js`), the assets and data points that the widgets ask for (`asset-service.js`), the asset
-  model (`asset-model.js`), the colour and logo of the realm (`branding.js`), the saved reports (`saved-reports.js`),
-  the unit symbols, the time windows, and the context of the report (its realm, moment and time frame) that the
-  widgets read when they fetch data.
+- `js/data/` - what the page knows of OpenRemote: the realm of the address (`realm.js`), the login (`login.js`), the
+  calls to the report service (`service-client.js`), the assets and data points that the widgets ask for
+  (`asset-service.js`), the asset model (`asset-model.js`), the colour and logo of the realm (`branding.js`), the saved
+  reports (`saved-reports.js`), the unit symbols, the time windows, and the context of the report (its realm, moment and
+  time frame) that the widgets read when they fetch data.
 - `js/model/` - the report apart from the page: time frames, statistics, the figures of the widgets for the text
   (`report.js`), the questions for the AI (`instructions.js`), the prompt they make (`prompt.js`), the text templates,
   the schedule (`schedule.js`, which finds the dates of a repeat with `vendor/rrule.js`), formatting, the file names and
@@ -264,7 +292,8 @@ npm test
 
 Uses the built-in test runner of Node.js (developed with Node 24); there is nothing to install. The tests cover the
 state, the report model, the prompt and the text, the schedule, the request for a PDF, the placing of widgets on pages,
-the data layer (also the asset queries of the tree and the core that the components of OpenRemote ask), the saved
+the data layer (also the asset queries of the tree and the core that the components of OpenRemote ask), the login
+(with a fake of Keycloak's adapter), the saved
 reports (saving, opening, a time frame that moves on, a report that is saved again, deleting one, changes that are not
 saved), and the parts of the builder that need no browser: time windows, the
 keys, and the widget types with their default configs.
@@ -282,8 +311,8 @@ service.
   the review stays as it is.
 - The CSV and PNG buttons (`mockExport` in `js/ui/export.js`) become real exports; the charts are components of
   OpenRemote that keep their ECharts and Chart.js charts to themselves, so an image of one is a picture of the canvas.
-- The saved reports are a file for each report on the machine of the service. They are not tied to a user until the
-  service knows who the author is. A template is the same JSON as an Insights
+- The saved reports are a file for each report on the machine of the service. They are not tied to a user, although
+  the service knows who saves them now. A template is the same JSON as an Insights
   dashboard.
 - A schedule is stored by the service with its report already. A job in the service makes the report when it is due and
   mails it and the reminder to the report admin, which needs a mail server and a time zone for the schedule (the

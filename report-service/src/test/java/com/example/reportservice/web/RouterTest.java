@@ -1,10 +1,16 @@
 package com.example.reportservice.web;
 
+import static com.example.reportservice.auth.Access.PUBLIC;
+import static com.example.reportservice.auth.Access.READ;
+import static com.example.reportservice.auth.Access.WRITE;
 import static com.example.reportservice.support.TestServer.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.example.reportservice.auth.Authenticator;
+import com.example.reportservice.auth.LoginException;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
@@ -21,28 +27,44 @@ class RouterTest {
 
     private static final Pattern LOWERCASE = Pattern.compile("[a-z]+");
 
+    /**
+     * The logins of the tests: {@code Bearer admin} is a super user, {@code Bearer reader} a user of smartcity who may
+     * only read, and {@code Bearer down} a login that cannot be checked, as when Keycloak is down; no header is no
+     * login and any other header an invalid one.
+     */
+    private static final Authenticator LOGINS = authorization -> switch (String.valueOf(authorization)) {
+        case "Bearer admin" -> Logins.ADMIN;
+        case "Bearer reader" -> Logins.CITY_READER;
+        case "Bearer down" -> throw new IOException("Keycloak cannot be reached");
+        case "null" -> throw new LoginException("a login is needed");
+        default -> throw new LoginException("the login is not valid");
+    };
+
     private TestServer server;
 
     @BeforeEach
     void setUp() throws Exception {
-        Router router = new Router();
-        router.get("/things/{id}", request -> Map.of("id", request.path("id")));
-        router.get("/things/{id}/parts/{part}",
+        Router router = new Router(LOGINS);
+        router.get("/things/{id}", PUBLIC, request -> Map.of("id", request.path("id")));
+        router.get("/things/{id}/parts/{part}", PUBLIC,
                 request -> Map.of("id", request.path("id"), "part", request.path("part")));
-        router.get("/query", request -> Map.of(
+        router.get("/query", PUBLIC, request -> Map.of(
                 "a", String.valueOf(request.query("a")),
                 "b", String.valueOf(request.query("b")),
                 "n", request.nonNegativeIntQuery("n")));
-        router.get("/choice", request -> Map.of("value", request.query("value", LOWERCASE, "value", "home")));
-        router.post("/submit", request -> Map.of("name", request.jsonBody().path("name").asText()));
-        router.put("/rename/{id}", request -> Map.of(
+        router.get("/choice", PUBLIC, request -> Map.of("value", request.query("value", LOWERCASE, "value", "home")));
+        router.post("/submit", PUBLIC, request -> Map.of("name", request.jsonBody().path("name").asText()));
+        router.put("/rename/{id}", PUBLIC, request -> Map.of(
                 "id", request.path("id"), "name", request.jsonBody().path("name").asText()));
-        router.delete("/remove/{id}", request -> new NoContent());
-        router.post("/file", request -> new Binary("application/pdf", new byte[] {'%', 'P', 'D', 'F'}));
-        router.get("/fail/api", request -> { throw new ApiException(418, "teapot"); });
-        router.get("/fail/io", request -> { throw new IOException("connection refused"); });
-        router.get("/fail/io-without-message", request -> { throw new IOException(); });
-        router.get("/fail/bug", request -> { throw new IllegalStateException("internal detail"); });
+        router.delete("/remove/{id}", PUBLIC, request -> new NoContent());
+        router.post("/file", PUBLIC, request -> new Binary("application/pdf", new byte[] {'%', 'P', 'D', 'F'}));
+        router.get("/fail/api", PUBLIC, request -> { throw new ApiException(418, "teapot"); });
+        router.get("/fail/io", PUBLIC, request -> { throw new IOException("connection refused"); });
+        router.get("/fail/io-without-message", PUBLIC, request -> { throw new IOException(); });
+        router.get("/fail/bug", PUBLIC, request -> { throw new IllegalStateException("internal detail"); });
+        router.get("/read", READ, request -> Map.of("user", request.user().name()));
+        router.delete("/write", WRITE, request -> new NoContent());
+        router.get("/realm", READ, request -> Map.of("realm", request.realm()));
         server = new TestServer(router::register);
     }
 
@@ -187,9 +209,9 @@ class RouterTest {
                 exchange.sendResponseHeaders(200, body.length);
                 exchange.getResponseBody().write(body);
             }
-        });
-        router.get("/things/{id}", request -> Map.of("id", request.path("id")));
-        router.get("/stuff", request -> Map.of("stuff", true));
+        }, LOGINS);
+        router.get("/things/{id}", PUBLIC, request -> Map.of("id", request.path("id")));
+        router.get("/stuff", PUBLIC, request -> Map.of("stuff", true));
 
         try (TestServer withFallback = new TestServer(router::register)) {
             assertEquals("abc", json(withFallback.get("/things/abc")).get("id").asText());
@@ -228,5 +250,49 @@ class RouterTest {
         assertEquals(500, response.statusCode());
         assertFalse(response.body().contains("internal detail"));
         assertTrue(json(response).get("error").asText().contains("internal error"));
+    }
+
+    @Test
+    void asksForALoginOnARouteThatNeedsOne() throws Exception {
+        HttpResponse<String> none = server.get("/read");
+        HttpResponse<String> invalid = server.getAs("Bearer forged", "/read");
+
+        for (HttpResponse<String> response : List.of(none, invalid)) {
+            assertEquals(401, response.statusCode());
+            assertEquals("Bearer", response.headers().firstValue("WWW-Authenticate").orElse(null));
+        }
+        assertEquals("a login is needed", json(none).get("error").asText());
+        assertEquals("the login is not valid", json(invalid).get("error").asText());
+    }
+
+    @Test
+    void letsInAUserWithTheRoleOfTheRouteAndRefusesAUserWithout() throws Exception {
+        assertEquals("reader", json(server.getAs("Bearer reader", "/read")).get("user").asText());
+        assertEquals(204, server.sendAs("Bearer admin", "DELETE", "/write", "").statusCode());
+
+        HttpResponse<String> refused = server.sendAs("Bearer reader", "DELETE", "/write", "");
+        assertEquals(403, refused.statusCode());
+        assertEquals("this needs the role write:services", json(refused).get("error").asText());
+    }
+
+    @Test
+    void letsAUserUseTheRealmTheyAreLoggedInToAndASuperUserEveryRealm() throws Exception {
+        assertEquals("smartcity", json(server.getAs("Bearer reader", "/realm")).get("realm").asText());
+        assertEquals("smartcity", json(server.getAs("Bearer reader", "/realm?realm=smartcity")).get("realm").asText());
+        assertEquals("master", json(server.getAs("Bearer admin", "/realm")).get("realm").asText());
+        assertEquals("smartcity", json(server.getAs("Bearer admin", "/realm?realm=smartcity")).get("realm").asText());
+
+        HttpResponse<String> refused = server.getAs("Bearer reader", "/realm?realm=manufacturer");
+        assertEquals(403, refused.statusCode());
+        assertEquals("you may not use the realm manufacturer", json(refused).get("error").asText());
+        assertEquals(400, server.getAs("Bearer admin", "/realm?realm=a/b").statusCode());
+    }
+
+    @Test
+    void answersBadGatewayWhenTheLoginCannotBeChecked() throws Exception {
+        HttpResponse<String> response = server.getAs("Bearer down", "/read");
+
+        assertEquals(502, response.statusCode());
+        assertEquals("OpenRemote request failed: Keycloak cannot be reached", json(response).get("error").asText());
     }
 }

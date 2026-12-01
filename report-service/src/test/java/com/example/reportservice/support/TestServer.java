@@ -60,6 +60,23 @@ public final class TestServer implements AutoCloseable {
         return http.send(jsonRequest("POST", path, body), HttpResponse.BodyHandlers.ofByteArray());
     }
 
+    /** A GET with this {@code Authorization} header. */
+    public HttpResponse<String> getAs(String authorization, String path) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url() + path))
+                .header("Authorization", authorization)
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** Sends the body as JSON with the method and this {@code Authorization} header. */
+    public HttpResponse<String> sendAs(String authorization, String method, String path, String body)
+            throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(jsonRequest(method, path, body), (name, value) -> true)
+                .header("Authorization", authorization)
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     private HttpRequest jsonRequest(String method, String path, String body) {
         return HttpRequest.newBuilder(URI.create(url() + path))
                 .header("Content-Type", "application/json")
