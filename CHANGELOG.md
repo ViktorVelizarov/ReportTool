@@ -21,6 +21,10 @@ its lines under "Unreleased"; a release turns that into the section of its versi
   every call; the service only accepts a valid token that was made for the manager's client. Reading reports needs the
   role `read:services`, saving and deleting them `write:services`, as in Insights, and a user who may only read sees
   the reports without the controls to change them. A saved report is only shown to users who may read all its data.
+- AI text: a language model writes the introduction, the findings, a description of each widget and the conclusion of
+  a report, from figures that the page computes from the report's data. The model is a setting (`AI_BASE_URL`,
+  `AI_MODEL`, `AI_API_KEY`): any API that is compatible with OpenAI's chat completions, hosted or local. Without it
+  AI text is switched off. Having text written needs the role `write:services`.
 
 ### Changed
 
@@ -30,6 +34,9 @@ its lines under "Unreleased"; a release turns that into the section of its versi
   service user, so that a user only gets the data that OpenRemote lets them read.
 - US-30: only the service itself and the addresses in `FRAME_ANCESTORS`, by default the manager's, may show the page
   in a frame.
+- AI text: the text is written by the model instead of from templates, and the dialog of "Generate text" has two
+  switches for the figures the model gets ("Add insights beyond the widgets" and "Compare with the previous period"),
+  which are kept with the saved report.
 
 ## [0.1.0] - 2026-11-26
 

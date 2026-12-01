@@ -24,6 +24,7 @@ import org.slf4j.LoggerFactory;
  * @param globalService whether the service registers as a global service, which the manager shows in every realm
  * @param requireLogin  whether a request needs the access token of a user who is logged in to OpenRemote
  * @param reportsDir    the folder in which the saved reports are kept
+ * @param ai            the model that writes the text of a report, or null when AI text is not set up
  */
 public record Config(
         String managerUrl,
@@ -37,7 +38,8 @@ public record Config(
         boolean insecureTls,
         boolean globalService,
         boolean requireLogin,
-        Path reportsDir) {
+        Path reportsDir,
+        AiSettings ai) {
 
     private static final Logger LOG = LoggerFactory.getLogger(Config.class);
     private static final Path ENV_FILE = Path.of(".env");
@@ -83,7 +85,8 @@ public record Config(
                 Boolean.parseBoolean(optional(env, "OR_INSECURE_TLS", "false")),
                 globalService,
                 requireLogin(optional(env, "REQUIRE_LOGIN", "true")),
-                Path.of(optional(env, "REPORTS_DIR", "data/reports")));
+                Path.of(optional(env, "REPORTS_DIR", "data/reports")),
+                AiSettings.from(env));
     }
 
     /** Only {@code false} turns the login off, and a value that is neither is refused rather than read as either. */
@@ -187,13 +190,13 @@ public record Config(
         return value;
     }
 
-    /** Keeps the client secret out of logs. */
+    /** Keeps the client secret out of logs; the settings of the model keep its key out themselves. */
     @Override
     public String toString() {
         return "Config[managerUrl=" + managerUrl + ", keycloakUrl=" + keycloakUrl + ", realm=" + realm
                 + ", clientId=" + clientId + ", port=" + port + ", serviceUrl=" + serviceUrl
                 + ", frameAncestors=" + frameAncestors + ", insecureTls=" + insecureTls
                 + ", globalService=" + globalService + ", requireLogin=" + requireLogin
-                + ", reportsDir=" + reportsDir + "]";
+                + ", reportsDir=" + reportsDir + ", ai=" + ai + "]";
     }
 }

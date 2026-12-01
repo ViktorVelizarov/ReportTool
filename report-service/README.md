@@ -3,8 +3,9 @@
 An external service for [OpenRemote](https://openremote.io). It serves the Report Studio web interface (the
 [frontend](../frontend) folder) and registers itself in the manager's external service registry so the interface can
 be shown inside the manager UI. It also exposes live OpenRemote data (assets, attributes and their stored history) and
-the asset model as read-only JSON, makes the PDF of a report (see [PDF export](#pdf-export)) and keeps the reports that
-authors save (see [Saved reports](#saved-reports)).
+the asset model as read-only JSON, makes the PDF of a report (see [PDF export](#pdf-export)), keeps the reports that
+authors save (see [Saved reports](#saved-reports)) and has a language model write the text of a report, when one is
+set up (see [AI text](#ai-text)).
 
 On startup it registers as `report-service`, then sends a heartbeat every 20 seconds (the manager drops a service
 after 60 seconds without one). If the manager forgets it (for example after a restart) it registers again, and it
@@ -43,6 +44,10 @@ take precedence. Copy [.env.example](.env.example) to `.env` (git-ignored) to ge
 | `REPORTS_DIR`       | `data/reports`               | The folder that the saved reports are kept in, see [Saved reports](#saved-reports)                 |
 | `OR_INSECURE_TLS`   | `false`                      | Skip TLS certificate verification, also in the browser of the PDF export. **Local testing only.**  |
 | `REQUIRE_LOGIN`     | `true`                       | `false` lets every call in without a login, see [Login](#login). **Local development only.**       |
+| `AI_BASE_URL`       | none                         | Address of the API of the model that writes the text, see [AI text](#ai-text)                      |
+| `AI_MODEL`          | none                         | The name of that model, as the API knows it                                                        |
+| `AI_API_KEY`        | none                         | The key of the API. A local one needs none                                                         |
+| `AI_TIMEOUT_SECONDS`| `30`                         | How long the service waits for the model, in whole seconds                                         |
 
 Keycloak writes an address of its own into every token, the issuer. The manager only accepts tokens whose issuer
 matches the `authServerUrl` it advertises at `/api/master/info`, and this service checks the tokens of its users
@@ -96,15 +101,16 @@ of the realm comes in, and the keys are kept for five minutes.
 
 | Answer | When |
 |--------|------|
-| `401`, with `WWW-Authenticate: Bearer` | The call has no token, or one that is not valid or has expired. Nothing is read, saved or deleted. |
+| `401`, with `WWW-Authenticate: Bearer` | The call has no token, or one that is not valid or has expired. Nothing is read, saved, deleted or sent to the model of the [AI text](#ai-text). |
 | `403` | The user lacks the role of the endpoint, or asks for a realm that they may not use, or OpenRemote does not let them read what they ask. |
 
 What a user may do follows the manager's rules, and the roles work as those of Insights do, as OpenRemote asked:
 
 - **Roles.** Reading (the data, the asset model, the branding, the saved reports and the PDF export) needs the role
-  `read:services`, which the manager asks as well to show its Services page. Saving and removing reports needs
-  `write:services`, as changing a dashboard of Insights needs `write:insights`, and the web interface of a user without
-  it only shows the reports (see the [frontend README](../frontend/README.md#saved-reports)). Both are roles of the
+  `read:services`, which the manager asks as well to show its Services page. Saving and removing reports, and having
+  the [AI text](#ai-text) written, needs `write:services`, as changing a dashboard of Insights needs `write:insights`,
+  and the web interface of a user without it only shows the reports (see the
+  [frontend README](../frontend/README.md#saved-reports)). Both are roles of the
   manager (of its client `openremote`); a user gets them in the manager with their roles, and the composite roles Read
   and Write of the manager include them. The data needs the manager's own role `read:assets` as well, which the manager
   checks itself (see below); Read includes it.
@@ -164,7 +170,8 @@ container of its own in the Docker Compose stack of the manager, behind the stac
 To run it:
 
 1. Create the service user as in [Serving every realm](#serving-every-realm), and copy `docker/.env.example` to
-   `docker/.env` (git-ignored) with its client ID and secret.
+   `docker/.env` (git-ignored) with its client ID and secret. For the [AI text](#ai-text), add its `AI_` settings
+   there too.
 2. From the root of the repository: `docker compose -p openremote -f docker/docker-compose.yml up -d --build`. The
    project name `openremote` is that of a stack started with OpenRemote's own file, whose volumes, with their data,
    this then uses; its containers are replaced.
@@ -202,9 +209,9 @@ The interface is the [frontend](../frontend) folder, a static site. The build co
 service's resources (see `processResources` in `build.gradle`) and `StaticHandler` serves it from there, so the
 service is still a single jar with nothing else to deploy. A change in `../frontend` needs a new build; `./gradlew run`
 does that. The interface is a prototype that reads the assets, attributes, data points and asset model of a realm
-through the endpoints below, has its PDFs made by this service and its reports saved by it, while its generated text,
-CSV and PNG exports and schedules are still mock; the [frontend README](../frontend/README.md) says what is real and
-what is mock.
+through the endpoints below, has its PDFs made by this service, its reports saved by it and the text of a report
+written through it, while its CSV and PNG exports and schedules are still mock; the
+[frontend README](../frontend/README.md) says what is real and what is mock.
 
 The widgets of the interface are the dashboard builder of OpenRemote's Insights, ported to plain JavaScript, and its
 form controls and theme are OpenRemote's own components, bundled. That code is licensed under the AGPL-3.0-or-later,
@@ -239,6 +246,10 @@ read, and a user who is not a super user can read no other realm (`403`). An ass
 only found in the realm that has the asset: for another realm the answer is a `404`. With `REQUIRE_LOGIN=false` the
 service reads as its service user, which then needs `read:assets` and, for a realm other than its own, has to be a
 super user; for any other service user the manager refuses.
+
+One thing the service does guard against: a page of another website that has the browser of a visitor send a request to
+the service. Every `POST` and `PUT` must be sent as `application/json` (`415` otherwise). A browser only sends that to
+another site after it has asked the service, which does not allow it.
 
 ### Assets and attributes
 
@@ -314,10 +325,11 @@ the look of OpenRemote then. An unknown realm has no entry of its own and gets t
 Errors are `{"error": "..."}`. `400` is an invalid parameter or body, `401` a call without a valid login and `403` one
 that the user may not make, or that the manager refuses them (see [Login](#login)), `404` an unknown path, asset,
 attribute or saved report, `405` a method that the path does not take (`Allow` says which), `409` a name that another
-saved report has, and `413` a data point query that returns too much, or a body that is too large. `502` means
-OpenRemote failed or refused the service (for example the service user lacks a role, or Keycloak cannot be reached to
-check a login) or, for a PDF, that it could not be made; `503` that the request was interrupted, or that a PDF cannot
-be made now (see below), and `500` a bug in this service, or a saved report that cannot be read or written.
+saved report has, `413` a data point query that returns too much, or a body that is too large, and `415` a body that is
+not sent as `application/json`. `502` means OpenRemote failed or refused the service (for example the service user
+lacks a role, or Keycloak cannot be reached to check a login) or, for a PDF, that it could not be made; `503` that the
+request was interrupted, or that a PDF cannot be made now (see below), and `500` a bug in this service, or a saved
+report that cannot be read or written. The AI text has failures of its own, see [AI text](#ai-text).
 
 ## PDF export
 
@@ -424,6 +436,81 @@ folder could overwrite each other. A report can be 2 MB at most (`413`). A repor
 and has the role `write:services` can change or remove it for all the others, and when two people save the same report
 the last save wins. A failure to read or write a file is a `500`, with the cause in the log.
 
+## AI text
+
+The text of a report (an introduction, the findings, a description of each widget and a conclusion) is written by a
+language model. The service has no model of its own and no vendor's library: it is set up with the address of an API
+that is compatible with OpenAI's chat completions, which hosted models and local ones (Ollama, for example) both offer,
+so who runs the model is a setting and not code.
+
+| Setting | Example | Description |
+|---------|---------|-------------|
+| `AI_BASE_URL` | `https://api.anthropic.com/v1`, `http://localhost:11434/v1` | The address of the API, `http` or `https`, without a query. The service adds `/chat/completions` to it. |
+| `AI_MODEL` | `claude-haiku-5-5`, `llama3.2` | The name of the model as that API knows it. |
+| `AI_API_KEY` | | The key of a hosted API, which is sent as `Authorization: Bearer`. A local API needs none. |
+| `AI_TIMEOUT_SECONDS` | `30` | How long the service waits for the model, a whole number of seconds from 1. |
+
+AI text is set up when `AI_BASE_URL` and `AI_MODEL` are both there. With neither it is switched off, which is the
+default, and the rest of the service works as before. With only one of the two the service does not start and says
+which one is missing, and so it does for an address or a time limit that is not valid. A setting that is empty counts
+as one that is not there. The key is in `.env` or the environment only: the service does not log it, and no endpoint
+gives it.
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /ai/status` | The web interface reads this when it starts: it offers generated text only when a model is set up, and tells the author which model the figures go to. Whether AI text is set up: `{"available": false}`, or `{"available": true, "model", "host", "timeoutSeconds"}` with the name of the model, the host of the API (not its whole address) and the time limit. |
+| `POST /ai/text` | The text that the model writes for the prompt in the body: `{"introduction", "findings", "descriptions", "conclusion"}`, where `descriptions` is a list with a text for each widget, in the order of the widgets. |
+
+The paths have two parts on purpose: a realm that is called `ai` can still be opened as `/ai`. Both need a login with
+the role `write:services`, as OpenRemote asked: having the text written is part of making a report (see
+[Login](#login)). Without a login, or without the role, nothing is sent to the model, and the web interface of such a
+user does not even ask for the status.
+
+**The prompt.** The body of `POST /ai/text` is a JSON object with `system` (the rules for the model), `user` (the
+report, its figures and what to write) and `descriptions` (how many widget descriptions the answer must have, a whole
+number from 0 to 100). The web interface makes the prompt (`js/model/prompt.js` of the [frontend](../frontend)), from
+figures that it computes itself: the model words them and does not calculate. The service does not read or change the
+prompt. It adds the key, makes the call and checks the answer.
+
+**What is sent to the model.** One call, `POST {AI_BASE_URL}/chat/completions`, with the model, the two parts of the
+prompt as a `system` and a `user` message, and the shape of the answer as a strict JSON schema (`response_format` of
+the type `json_schema`). Nothing else: no sampling settings, no token limit and no streaming, which is the smallest
+request that hosted and local APIs alike accept. Nothing of the manager is sent that is not in the prompt.
+
+**The answer.** The service gives the text only when the model finished its answer (`finish_reason` is `stop`) and the
+answer is a JSON object with exactly the four kinds of text, none of them empty, and as many descriptions as were asked
+for. A schema cannot fix the length of a list, and not every model keeps to a schema, so the service checks this for
+every answer. It does not check what the text says: whether every number in it is a figure of the report is for the web
+interface to check, which knows the figures.
+
+**Failures.** Each is `{"error": "..."}` with a message that the web interface can show to the author.
+
+| Status | When |
+|--------|------|
+| `400` | The body has no `system`, no `user` or no valid `descriptions`. |
+| `413` | `system` and `user` are more than 60,000 characters together (some 15,000 tokens). |
+| `415` | The body is not sent as `application/json`. |
+| `429` | Two calls to the model are running, or ten have started in the last minute. |
+| `502` | The API cannot be reached, refuses the request (the key, the name of the model, a limit of its own) or gives an answer that cannot be used; the message says which. |
+| `503` | AI text is not set up. |
+| `504` | The model did not answer within `AI_TIMEOUT_SECONDS`. The time limit is for the whole call. |
+
+**Limits.** The two limits of `429` are for the whole service, which does not know who calls it. They, the size limit
+and the rule that a body must be JSON keep a stranger from spending much with the key; they do not replace
+authentication (see the note above). A call is not tried again: the author decides.
+
+**The log** gets a line for every call: the model, how long it took and how many tokens went in and out, or why it
+failed. For a request that the API refuses, that is what the API says about it, cut to 200 characters. The log never
+gets the prompt, the text or the key: what the API says when it refuses the key is left out, because it can repeat a
+part of the key (OpenAI's does).
+
+**Which APIs.** The request was made to fit Anthropic's OpenAI-compatible API and Ollama's, by their documentation.
+Anthropic's accepts only this kind of `response_format` and refuses sampling settings on its current models, and
+Anthropic describes that API as one to test and compare models with, not one for production; its own Messages API
+would need a second client next to `ChatClient`. An Ollama server has a small context by default (4,096 tokens with
+less than 24 GiB of graphics memory), which a large report does not fit in: start it with `OLLAMA_CONTEXT_LENGTH` set
+higher. The service was tried with neither yet, only with a fake model.
+
 ## Test
 
 ```
@@ -440,7 +527,7 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
 
 - `ReportService` - entry point: wiring, the HTTP server and the shutdown hook. `BuildInfo` reads the project version
   that Gradle writes into `build-info.properties`, so the version is defined only in `build.gradle`.
-- `config` - `Config`: environment and `.env` settings.
+- `config` - `Config`: environment and `.env` settings, with those of the model that writes the text in `AiSettings`.
 - `json` - `Json`: the shared JSON mapper.
 - `web` - the small HTTP layer: `Router`, `Request` and `ApiException` (routing, the login and the role that a route
   asks, parameters, the realm of a request, bodies and error responses), `Binary` (an answer that is not JSON, such as
@@ -455,6 +542,9 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
   `ServiceRegistration` (registers, heartbeats and deregisters in
   `/api/{realm}/service`, or in `/api/master/service/global` for a global service), `HttpClients` (the HTTP client of
   the calls to the manager and Keycloak) and `Ids` (the rules for asset IDs, names and realm names).
+- `ai` - `AiEndpoints` and the `ChatClient` that has the model write the text of a report, with one call to an API
+  that is compatible with OpenAI's; `TextAnswer` is the text, and checks that the answer has the right shape, and
+  `CallLimits` keeps the calls to two at a time and ten in a minute.
 - `asset` - `AssetEndpoints` and the client that reads assets from `/api/{realm}/asset`, with the realm to read in the
   query.
 - `branding` - `BrandingEndpoints` and the client that reads the colour and logo of a realm from
@@ -475,4 +565,4 @@ A new feature is a new package next to `asset`, `datapoint` and `model`, with an
 Other resources in `src/main/resources`: `logback.xml`, which sets the log format and level. The web interface is not
 in this folder: the build adds it from `../frontend`. The tests mirror the packages, and `support` holds what they
 share: the fake manager, a fake Keycloak that signs the access tokens of the tests, the users that the tests log in as
-(`Logins`), the test server, and `Pdfs`, which reads the pages of a PDF.
+(`Logins`), the fake model, the test server, and `Pdfs`, which reads the pages of a PDF.

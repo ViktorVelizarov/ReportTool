@@ -6,9 +6,9 @@ report shows and what to look out for, review the text it suggests, and export.
 
 **This is a prototype.** The assets, attributes and data points in it are the live data of a realm of OpenRemote, which
 the page reads through the [report service](../report-service), and the PDF of a report is made by that service, which
-also keeps the saved reports. The generated text, the CSV and PNG exports and the schedules are still mock behaviour;
-the table [below](#what-is-real-and-what-is-mock) says what is what. It is a static site (plain ES modules, no build
-step, nothing to install) that the report service serves.
+also keeps the saved reports and has a language model write the text of a report. The CSV and PNG exports and the
+schedules are still mock behaviour; the table [below](#what-is-real-and-what-is-mock) says what is what. It is a static
+site (plain ES modules, no build step, nothing to install) that the report service serves.
 
 ## Run
 
@@ -140,8 +140,8 @@ closed repository. The alternative is a builder of our own that is written witho
 | Data points | The stored history of an attribute, from the service. The service gives every point of a range, so the downsampling of a line chart is done in the browser. The data points per interval (one value per hour, day, week or month, for the bar chart) are made by the manager, through the service; the days, weeks and months are those of the clock of the manager's time zone. The newest point at or before a time (the line that carries the latest value on) is looked for backwards from the end of the history |
 | Widgets | OpenRemote's, see above, with that data |
 | Time frames | Presets only: last 7, 30 and 90 days, last month and last quarter (the calendar month and quarter before the day the report is made) |
-| Instructions for the AI | "Generate text" first opens a dialog with two questions, which have to be answered: what the report shows, and what the AI should look out for. The answers are kept with the saved report, but nothing uses them yet. `js/model/prompt.js` can make the prompt from them (the answers, the figures of every widget and a few fixed rules), but the page neither shows nor sends it |
-| Generated text | Written from templates with the figures of the widgets (`js/model/ai.js`); there is no AI, so the text does not follow the answers |
+| Instructions for the AI | "Generate text" first opens a dialog with two questions, which have to be answered: what the report shows, and what the AI should look out for. Below them are two switches, both on unless the author turns them off: "Add insights beyond the widgets" and "Compare with the previous period". The answers and the switches are kept with the saved report; a report saved before there were switches opens with both on. The dialog says which model the prompt goes to, and at which host. `js/model/prompt.js` makes the prompt, as the two messages that the model is sent: the fixed rules, and the data (the two answers, the report and the figures of every widget, each between markers) with the task after it. The page does the arithmetic, so that the model only words the figures: every figure is computed by `js/model/report.js` and `js/model/stats.js` from the stored data points that the widgets read. Without the switches the AI gets what each widget shows: a line chart the lowest and the highest value with their time and the last measurement, and the kinds of what else the data says that can be seen on its line (below); a bar chart its bars as the chart fetches them (`js/model/shown.js` chooses the interval as OpenRemote's bar chart does, a bar per day for a week; a line per method, such as daily averages; more than 60 bars by the highest, the lowest and the last), their average over the time frame, so that the AI need not work it out, and the kinds that can be seen on the bars (below); a KPI the current value and the change that its card shows; a gauge the current value, the coloured zone that its needle points into (or that it is beyond an end of the scale) and its scale with the zones; an image the current value. A current value that the attribute got more than an hour after the time of the figures ended is left out, and the prompt says so, as it would read as one of that time: the time frame of the report for a gauge or an image (as with last month), the period of the KPI, which ends at the report moment, for a KPI (as when the report is made for an earlier moment). The kinds of what else the data says: the biggest rise and drop between two measurements in a row, a moment from which the value stayed at another level (a level change, with the averages before and after it), the trend (first half against second half of the time frame, only when the value rises or falls without a level change; the trend of the time before only next to one), the whole days whose average stands out from a normal day (the range of the middle half of the days), with a note when such a day has few measurements (the model is asked to name such days by their dates), and the longest time without measurements and the longest time in which the value did not change, each when it is at least three times as long as on a normal day (the median of each day's longest; a time without measurements also three times the usual pause, and without four whole days only that), each only when there is enough data for it. A line chart shows the rises and drops, the level change, the trend and the value that stood still; a bar chart the level change and the trend, and with bars of daily averages the days that stand out. With "beyond the widgets" every attribute, whatever its widget, gets every figure that its widget does not show: the average, the lowest, the highest, the last measurement and every kind, for a gauge or an image over the time frame of the report, for a KPI over its period. With "previous period" every attribute gets the average, the lowest and the highest value of now and of the time just before, with the change of the average; the time before is as long, or the month or quarter before for "Last month" and "Last quarter". With both switches on, the time before gives only what changed notably, so that the comparison does not crowd out the rest: its average when the average moved by half a standard deviation or more, its lowest or highest when this time went that far beyond it, and its trend next to a trend; an attribute without data points now but with some before gets the figures of before. The rules of the prompt always say what the kinds of figures mean, as the charts show some of them without the switches. Days are those of the browser's time zone |
+| Generated text | Written by a language model, through the service (`POST /ai/text`, `js/data/ai-service.js`): the page sends the prompt, and the service adds the key, calls the model and checks the shape of the answer. Four kinds: an introduction and the key findings above the widgets, a description of each widget below them, and a conclusion at the end. Which model writes is a setting of the service (`GET /ai/status`); without one the toolbar has no "Generate text", and neither has it for a user without the role `write:services`, who may not have text written (the page does not ask the status then). When the text cannot be written (the model does not answer in time, refuses, or cannot be reached) a message says why, and the report is as it was, with the text that it had. The page does not check yet whether every number of the text is a figure of the report: the author does, in the review. Every prompt that is sent is written to the console of the browser (a collapsed group, "Prompt sent to the AI model ..."), so that it can be read |
 | Review | Generated text starts as a draft. Each block is a card with badges for its state (Draft, Approved or Editing) and the buttons Approve, Edit and Remove below the text; a notice above the blocks counts what is left to approve and approves or discards all of it at once. A block that is being written shows a progress bar. A PDF only includes approved text. The "AI" badge marks drafts only: an approved block, the preview and the printed report do not show it, nor the badges and buttons |
 | PDF export | Export, PDF report has the service make the PDF and saves it as `report-name_2026-10-04.pdf`, see [below](#the-pdf-export). The report and its approved text are posted to `POST /export/pdf`; the file looks as the report does in Preview, with the real data, and has no widget cut by a page break |
 | CSV and PNG export | The buttons show progress and the name of the file, but create nothing |
@@ -159,10 +159,10 @@ What the live data looks like on the page:
   they open, which is what the tree does when a realm has fewer than 1,000 assets.
 
 Printing the page (Ctrl+P) prints the report on A4 landscape, scaled to the width of the page, as it is in Preview: the
-cover, the text, the widgets and the descriptions one after the other. It leaves out the controls (the toolbar, the
-sidebar, the download buttons of the widgets and the buttons of a table) and the text that is not approved. The grid
-puts every widget at a fixed place, so a page break can still cut through a widget when you print the page yourself; the
-PDF export does not.
+cover, the introduction and the findings, the widgets, their descriptions and the conclusion one after the other. It
+leaves out the controls (the toolbar, the sidebar, the download buttons of the widgets and the buttons of a table) and
+the text that is not approved. The grid puts every widget at a fixed place, so a page break can still cut through a
+widget when you print the page yourself; the PDF export does not.
 
 ## The PDF export
 
@@ -189,7 +189,8 @@ buttons of a table (its count of rows stays).
 
 The report is printed as one flow, as it is in Preview, and only where a page break would cut a part is that part moved
 to the next page. `placeOnPages` in `js/model/pages.js` decides where the parts go, and `placeOnPaper` in `js/render.js`
-moves them: the cover, each block of text, each widget, and each description (the heading goes with the first one). A
+moves them: the cover, each block of text (the introduction and the findings above the widgets, the conclusion at the
+end), each widget, and each description (the heading goes with the first one). A
 part that would cross the bottom of a page goes to the top of the next page, together with every part below it in its
 column, and a part never goes to an earlier page than the one before it in reading order, so the report reads in the
 order it was built. A part that is taller than a page cannot be kept whole; it starts on a page of its own. The line at
@@ -269,16 +270,18 @@ changes of such a user too (`403`), whatever the page shows.
 - `js/data/` - what the page knows of OpenRemote: the realm of the address (`realm.js`), the login (`login.js`), the
   calls to the report service (`service-client.js`), the assets and data points that the widgets ask for
   (`asset-service.js`), the asset model (`asset-model.js`), the colour and logo of the realm (`branding.js`), the saved
-  reports (`saved-reports.js`), the unit symbols, the time windows, and the context of the report (its realm, moment and
-  time frame) that the widgets read when they fetch data.
+  reports (`saved-reports.js`), the model that writes the text and the call that has it written (`ai-service.js`), the
+  unit symbols, the time windows, and the context of the report (its realm, moment and time frame) that the widgets
+  read when they fetch data.
 - `js/model/` - the report apart from the page: time frames, statistics, the figures of the widgets for the text
-  (`report.js`), the questions for the AI (`instructions.js`), the prompt they make (`prompt.js`), the text templates,
+  (`report.js`), the questions and switches for the AI (`instructions.js`), the prompt they make (`prompt.js`),
   the schedule (`schedule.js`, which finds the dates of a repeat with `vendor/rrule.js`), formatting, the file names and
   the request for a PDF (`exports.js`), and the pages of a printed report (`pages.js`).
-- `js/ui/` - the page around the builder: the toolbar, the paper (cover, text blocks, widget descriptions), the review
-  blocks, saving and opening reports (`saved-reports.js`), menus, dialogs (a question, the schedule, and the
-  instructions for the AI), messages and icons, and the message for a page that cannot start. `js/dom.js` has the
-  helpers they build the page with; nothing is built with `innerHTML`.
+- `js/ui/` - the page around the builder: the toolbar, the paper (the cover, the introduction and the findings above
+  the widgets, the widget descriptions and the conclusion below them), the review blocks, saving and opening reports
+  (`saved-reports.js`), menus, dialogs (a question, the schedule, and the instructions for the AI), messages and icons,
+  and the message for a page that cannot start. `js/dom.js` has the helpers they build the page with; nothing is built
+  with `innerHTML`.
 - `js/kit/` - what the components of OpenRemote find in the page: its core and its model (`core.js`, `model.js`), its
   element and its icon (`or-element.js`, `or-icon.js`), the texts (`texts.js`, `i18n.js`) and the icons
   (`mdi-icons.js`) of the page. An icon that the page does not have shows as the icon of an unknown type.
@@ -291,15 +294,16 @@ npm test
 ```
 
 Uses the built-in test runner of Node.js (developed with Node 24); there is nothing to install. The tests cover the
-state, the report model, the prompt and the text, the schedule, the request for a PDF, the placing of widgets on pages,
-the data layer (also the asset queries of the tree and the core that the components of OpenRemote ask), the login
-(with a fake of Keycloak's adapter), the saved
-reports (saving, opening, a time frame that moves on, a report that is saved again, deleting one, changes that are not
+state, the report model, the prompt and what becomes of its answer, the schedule, the request for a PDF, the placing
+of widgets on pages, the data layer (also the asset queries of the tree, the core that the components of OpenRemote
+ask, and the call that has the text written), the login (with a fake of Keycloak's adapter), the saved reports
+(saving, opening, a time frame that moves on, a report that is saved again, deleting one, changes that are not
 saved), and the parts of the builder that need no browser: time windows, the
 keys, and the widget types with their default configs.
 The data layer is tested against a fake of the service (`test/helpers/service.js`) that has the asset model, the look of
-the realm and a few assets in the JSON that the service gives, with generated data points, and saved reports that it
-keeps in memory with the rules of the service; it records every call. `test/helpers/` also
+the realm and a few assets in the JSON that the service gives, with generated data points, saved reports that it
+keeps in memory with the rules of the service, and a model that writes the same text for every prompt; it records
+every call. `test/helpers/` also
 has the report that the tests of the report and the state use. The modules that need a browser are checked for valid
 syntax only. That includes `js/ui/saved-reports.js` (one thing at a time, the messages, the menu of saved reports, the
 questions about unsaved changes and about deleting), so a change there has to be tried in a browser against the
@@ -307,8 +311,8 @@ service.
 
 ## Towards the real thing
 
-- `js/model/ai.js` becomes a call to a language model with the prompt of `js/model/prompt.js`, which is made already;
-  the review stays as it is.
+- The numbers of a generated text are checked against the figures of the prompt, and a text with a number that is
+  not among them is marked in the review. Until then the author checks them.
 - The CSV and PNG buttons (`mockExport` in `js/ui/export.js`) become real exports; the charts are components of
   OpenRemote that keep their ECharts and Chart.js charts to themselves, so an image of one is a picture of the canvas.
 - The saved reports are a file for each report on the machine of the service. They are not tied to a user, although

@@ -89,7 +89,7 @@ public final class FakeManager implements AutoCloseable {
     public ManagerClient client() {
         String url = "http://127.0.0.1:" + server.getAddress().getPort();
         return new ManagerClient(new Config(url, url + "/auth", "master", "id", "secret", 0, "http://localhost:0",
-                List.of(), false, false, true, Path.of("reports")));
+                List.of(), false, false, true, Path.of("reports"), null));
     }
 
     /** Answers {@code call}, e.g. {@code "POST /asset/count"}, with this JSON body. */

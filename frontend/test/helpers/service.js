@@ -1,9 +1,9 @@
 /**
  * A fake of the report service for the tests: the asset model, the look and a few assets of a realm in the JSON that
- * the service gives, data points that are generated from the time (one every full hour), and saved reports that it
- * keeps in memory. Every call that the page makes is recorded: the address, and for a call that sends something the
- * method in front of it. It answers like the service does, also with the errors, but it checks little: the tests look
- * at the calls.
+ * the service gives, data points that are generated from the time (one every full hour), saved reports that it keeps
+ * in memory, and a model that is set up and writes the same text for every prompt. Every call that the page makes is
+ * recorded: the address, and for a call that sends something the method in front of it. It answers like the service
+ * does, also with the errors, but it checks little: the tests look at the calls.
  */
 
 import { ServiceClient } from '../../js/data/service-client.js';
@@ -58,6 +58,17 @@ const ASSET_INFOS = [
 
 /** The look of the realm of the report, as the service gives it: the logo is an address of the service. */
 export const BRANDING = { primaryColour: '#29ABE2', logo: 'branding/logo?realm=manufacturer' };
+
+/** The model that is set up to write the text of a report, as the service says it. */
+export const AI_STATUS = { available: true, model: 'writer-1', host: 'ai.example.org', timeoutSeconds: 30 };
+
+/** The text that the model writes: the four kinds, with as many descriptions as the prompt asks for. */
+export const writtenText = descriptions => ({
+  introduction: 'An introduction.',
+  findings: 'The findings.',
+  descriptions: Array.from({ length: descriptions }, (_, index) => `Description ${index + 1}.`),
+  conclusion: 'A conclusion.',
+});
 
 const attribute = (name, type, value, meta = {}) => ({ name, type, value, timestamp: NOW - HOUR, meta });
 const stored = { storeDataPoints: true };
@@ -131,6 +142,35 @@ function datapointsOf(asset, attr, from, to) {
   return points.reverse();
 }
 
+const INTERVAL_UNITS = { MINUTE: 60_000, HOUR, DAY };
+const FORMULAS = {
+  AVG: values => values.reduce((sum, value) => sum + value, 0) / values.length,
+  MIN: values => Math.min(...values),
+  MAX: values => Math.max(...values),
+  SUM: values => values.reduce((sum, value) => sum + value, 0),
+  COUNT: values => values.length,
+};
+
+/**
+ * The data points of an attribute per interval, as the manager's interval query gives them, oldest first: one for each
+ * interval from the one with from in it to the one with to in it, with the formula of the values in it, or null for an
+ * interval without data points (the fake always fills the gaps). Only minutes, hours and days in UTC, and the formulas
+ * above: the tests ask for no others.
+ */
+function intervalsOf(asset, attr, searchParams) {
+  const [from, to] = ['from', 'to'].map(key => Number(searchParams.get(key)));
+  const [steps, unit] = searchParams.get('interval').split(' ');
+  const length = Number(steps) * INTERVAL_UNITS[unit];
+  const points = datapointsOf(asset, attr, from, to);
+  const intervals = [];
+  for (let start = Math.floor(from / length) * length; start <= to; start += length) {
+    const values = points.filter(point => point.timestamp >= start && point.timestamp < start + length)
+      .map(point => point.value);
+    intervals.push({ timestamp: start, value: values.length ? FORMULAS[searchParams.get('formula')](values) : null });
+  }
+  return intervals;
+}
+
 /** The asset with the attributes that the query asks for: none without a selection, all for a star. */
 function selected(asset, selection) {
   const { attributes, ...rest } = asset;
@@ -200,6 +240,8 @@ function respond(url, init) {
 
   if (pathname === '/model/assetInfos') return answer(200, ASSET_INFOS);
   if (pathname === '/branding') return answer(200, BRANDING);
+  if (pathname === '/ai/status') return answer(200, AI_STATUS);
+  if (pathname === '/ai/text') return answer(200, writtenText(JSON.parse(init.body).descriptions));
   if (first === 'reports') {
     return respondReports(init?.method ?? 'GET', id, searchParams.get('realm') ?? SERVICE_USER_REALM,
       init?.body && JSON.parse(init.body));
@@ -223,6 +265,7 @@ function respond(url, init) {
       : [null, null];
     return answer(200, { assetId: id, attributeName: name, oldestTimestamp, latestTimestamp });
   }
+  if (tail === 'interval') return answer(200, hasHistory(attr) ? intervalsOf(asset, attr, searchParams) : []);
   return answer(200, hasHistory(attr)
     ? datapointsOf(asset, attr, Number(searchParams.get('from')), Number(searchParams.get('to')))
     : []);

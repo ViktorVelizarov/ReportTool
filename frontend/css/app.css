@@ -196,14 +196,15 @@ or-dashboard-preview { display: block; margin: 0 -5px; }
   font-size: var(--lumo-font-size-xxs);
 }
 
-/* The notice above the generated text: what is left to approve, as the notice in the attribute rows of the manager */
+/* The notice above the generated text: what is left to approve, as the notice in the attribute rows of the manager.
+   It and the blocks of text under it are 8 px apart, as boxes in a white card are in the manager mockups */
 .ai-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--lumo-space-xs) var(--lumo-space-m);
-  margin-bottom: var(--lumo-space-m);
-  padding: var(--lumo-space-xs) var(--lumo-space-m);
+  margin-bottom: var(--lumo-space-s);
+  padding: var(--lumo-space-s) var(--lumo-space-m);
   border-radius: var(--lumo-border-radius-m);
   background: var(--or-color-contrast-5pct);
 }
@@ -273,6 +274,11 @@ or-vaadin-confirm-dialog::part(overlay) { min-width: min(36rem, 90vw); }
   background: var(--or-color-base);
 }
 .dialog-card > h4 { margin: 0; }
+/* The library sizes the hint of a switch as its label; in a dialog it is as small as the hint of a field */
+.dialog-card or-vaadin-toggle::part(helper-text) {
+  font-size: var(--lumo-font-size-xs);
+  line-height: var(--lumo-line-height-xs);
+}
 .dialog-error { color: var(--or-color-text-error); }
 /* The button that leaves the dialog is at the left, the one that goes on is at the right */
 .dialog-footer { display: flex; flex: 1; justify-content: space-between; gap: var(--lumo-space-s); }

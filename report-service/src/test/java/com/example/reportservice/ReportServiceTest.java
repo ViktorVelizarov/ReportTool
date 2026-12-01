@@ -41,7 +41,7 @@ class ReportServiceTest {
 
     private static Config config(String serviceUrl, boolean globalService) {
         return new Config("http://manager", "http://manager/auth", "master", "id", "secret", 5000, serviceUrl,
-                List.of(), false, globalService, true, Path.of("reports"));
+                List.of(), false, globalService, true, Path.of("reports"), null);
     }
 
     @Test
@@ -81,7 +81,7 @@ class ReportServiceTest {
                 .respond("POST /asset/query", FakeManager.ASSETS)
                 .respond("POST /asset/count", "2")) {
             HttpServer server = ReportService.startServer(0, "/services/report-studio", List.of(), manager.client(),
-                    reports, false, AS_ADMIN);
+                    reports, false, AS_ADMIN, null);
             try {
                 int port = server.getAddress().getPort();
 
@@ -105,18 +105,21 @@ class ReportServiceTest {
                 .respond("POST /asset/query", FakeManager.ASSETS)
                 .respond("POST /asset/count", "2")
                 .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
-            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false, AS_ADMIN);
+            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false, AS_ADMIN,
+                    null);
             try {
                 int port = server.getAddress().getPort();
 
                 assertTrue(get(port, "/assets").body().contains("\"total\":2"));
                 assertTrue(get(port, "/model/assetInfos").body().contains("RoomAsset"));
                 assertEquals("{\"required\":false,\"keycloakUrl\":null,\"clientId\":null}", get(port, "/login").body());
+                assertEquals("{\"available\":false}", get(port, "/ai/status").body());
+                assertEquals(503, send(port, "POST", "/ai/text", "{}").statusCode(), "AI text is not set up");
                 for (String page : List.of("/", "/manufacturer", "/smartcity")) {
                     assertPage(get(port, page), page);
                 }
                 // a realm that is named like an endpoint, or starts like one, still gets its page
-                for (String page : List.of("/assets-demo", "/assetsx", "/model", "/models", "/model-city",
+                for (String page : List.of("/ai", "/assets-demo", "/assetsx", "/model", "/models", "/model-city",
                         "/reports-demo", "/reportsx")) {
                     assertPage(get(port, page), page);
                 }
@@ -133,7 +136,7 @@ class ReportServiceTest {
     /** A report of one table widget, as the web interface posts it (see model/exports.js in the frontend). */
     private static final String REPORT = """
             {"realm":"master","width":1400,"name":"Rooms","periodId":"last7","asOf":1790000000000,
-             "text":{"summary":"All rooms are as they should be."},
+             "text":{"introduction":"All rooms are as they should be."},
              "template":{"id":"rooms","columns":12,"maxScreenWidth":4000,
                "screenPresets":[{"id":"mobile","displayName":"dashboard.size.mobile","breakpoint":640,
                                  "scalingPreset":"WRAP_TO_SINGLE_COLUMN"}],
@@ -145,7 +148,8 @@ class ReportServiceTest {
     @Test
     void keepsTheSavedReportsInTheFolderItWasGiven(@TempDir Path reports) throws Exception {
         try (FakeManager manager = new FakeManager()) {
-            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false, AS_ADMIN);
+            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false, AS_ADMIN,
+                    null);
             try {
                 int port = server.getAddress().getPort();
                 String report = "{\"name\":\"Weekly\",\"periodId\":\"last7\",\"template\":{\"widgets\":[]}}";
@@ -177,12 +181,13 @@ class ReportServiceTest {
                      .respond("POST /asset/count", "2")
                      .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
             HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false,
-                    new AccessTokens(keycloak.url(), "master", HttpClient.newHttpClient()));
+                    new AccessTokens(keycloak.url(), "master", HttpClient.newHttpClient()), null);
             try {
                 String login = "Bearer " + keycloak.token("master").signed();
                 HttpRequest request = HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/export/pdf"))
                         .header("Authorization", login)
+                        .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(REPORT))
                         .build();
 
@@ -210,7 +215,7 @@ class ReportServiceTest {
                      .respond("POST /asset/query", FakeManager.ASSETS)
                      .respond("POST /asset/count", "2")) {
             HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false,
-                    new AccessTokens(keycloak.url(), "smartcity", HttpClient.newHttpClient()));
+                    new AccessTokens(keycloak.url(), "smartcity", HttpClient.newHttpClient()), null);
             try {
                 int port = server.getAddress().getPort();
                 String login = "Bearer " + keycloak.token("smartcity").signed();
@@ -263,6 +268,7 @@ class ReportServiceTest {
     private static HttpResponse<String> send(int port, String method, String path, String body)
             throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("Content-Type", "application/json")
                 .method(method, HttpRequest.BodyPublishers.ofString(body))
                 .build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
