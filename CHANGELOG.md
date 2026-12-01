@@ -17,11 +17,19 @@ its lines under "Unreleased"; a release turns that into the section of its versi
 - US-29: a Docker image of Report Studio and a compose file that runs it in OpenRemote's stack, behind the stack's
   proxy at `/services/report-studio`. The setting `SERVICE_URL` is the address the service registers with the manager,
   and its path is the path the service is served under.
+- US-30: a login. The page logs in with OpenRemote's Keycloak, as the manager does, and sends the user's token with
+  every call; the service only accepts a valid token that was made for the manager's client. Reading reports needs the
+  role `read:services`, saving and deleting them `write:services`, as in Insights, and a user who may only read sees
+  the reports without the controls to change them. A saved report is only shown to users who may read all its data.
 
 ### Changed
 
 - US-29: the page loads the logo of the realm through the service, because a browser cannot always reach the address
   of the manager that the service uses.
+- US-30: the service reads the assets and their history, and makes the PDF, with the token of the user instead of its
+  service user, so that a user only gets the data that OpenRemote lets them read.
+- US-30: only the service itself and the addresses in `FRAME_ANCESTORS`, by default the manager's, may show the page
+  in a frame.
 
 ## [0.1.0] - 2026-11-26
 
