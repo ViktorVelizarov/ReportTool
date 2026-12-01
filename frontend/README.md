@@ -171,8 +171,11 @@ paper, which is the same when the report is being edited and the sidebar takes r
 `exportFileName`, from the name of the report and the moment it is made for.
 
 The service has a headless browser open `render.html`, which is this page again without the toolbar and the sidebar;
-`js/render.js` starts it. Before the page starts, the browser sets `window.reportRenderRequest = { width, report }`: the
-request, and the width in pixels that the report has in Preview, which is also the width of its window. The page turns
+`js/render.js` starts it. Before the page starts, the browser sets `window.reportRenderRequest` to
+`{ width, report, token }`: the request, the width in pixels that the report has in Preview, which is also the width
+of its window, and the access token of the user, which the page sends with its calls to the service, as this page does
+(there is none when the service needs no login). The export asks for the PDF with a token that is valid for at least
+70 seconds, longer than the service may take to make it (`postForFile` in `js/data/service-client.js`). The page turns
 the request into the state of a report (`stateOfPdfRequest`), shows it as in Preview, and waits until the widgets have
 their data and are drawn: nothing was fetched or loading for 300 ms. Then it puts the report on the pages and sets
 `window.reportRenderResult = { scale }`, or `{ error }` when it cannot draw the report. The browser prints the page at

@@ -2,10 +2,12 @@
  * The page that the report service opens in a browser to make a PDF (see report-service, package export): the report as
  * in Preview, without the toolbar and the sidebar. Before the page starts, that browser sets
  *
- *   window.reportRenderRequest = { width, report }
+ *   window.reportRenderRequest = { width, report, token }
  *
- * where report is the request for the PDF (see model/exports.js) and width is the width in pixels that the report has
- * in Preview, which is also the width of the window. When the report is drawn the page sets
+ * where report is the request for the PDF (see model/exports.js), width is the width in pixels that the report has
+ * in Preview, which is also the width of the window, and token is the access token of the user who asked for the PDF,
+ * which the page sends with its calls to the service, as the page of the user does (there is none when the service
+ * needs no login). When the report is drawn the page sets
  *
  *   window.reportRenderResult = { scale } or { error }
  *
@@ -167,10 +169,11 @@ async function render() {
   ReportContext.realm = realmOf(location);
   registerWidgetTypes();
   try {
-    const { width, report } = window.reportRenderRequest ?? {};
+    const { width, report, token } = window.reportRenderRequest ?? {};
     if (!(width >= MIN_LAYOUT_WIDTH_PX && width <= MAX_LAYOUT_WIDTH_PX)) {
       throw new Error('The request has no valid width');
     }
+    if (token) ServiceClient.authorization = async () => `Bearer ${token}`;
     await Promise.all([loadAssetModel(), loadBranding()]);
 
     const state = stateOfPdfRequest(report);

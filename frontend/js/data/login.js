@@ -53,9 +53,9 @@ export async function logIn(location) {
     console.error(error);
     throw new Error('The login of OpenRemote failed');
   }
-  ServiceClient.authorization = async () => {
+  ServiceClient.authorization = async (validForSeconds = MIN_VALIDITY_SECONDS) => {
     try {
-      await keycloak.updateToken(MIN_VALIDITY_SECONDS);
+      await keycloak.updateToken(validForSeconds);
     } catch {
       keycloak.login(); // the login has ended: the user logs in again
       throw new Error('The login has ended');

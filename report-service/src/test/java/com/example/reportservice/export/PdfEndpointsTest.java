@@ -26,6 +26,7 @@ class PdfEndpointsTest {
     private final List<String> realms = new ArrayList<>();
     private final List<Integer> widths = new ArrayList<>();
     private final List<JsonNode> reports = new ArrayList<>();
+    private final List<String> tokens = new ArrayList<>();
     private TestServer server;
 
     @BeforeEach
@@ -38,10 +39,11 @@ class PdfEndpointsTest {
         server.close();
     }
 
-    private byte[] recording(String realm, int width, JsonNode report) {
+    private byte[] recording(String realm, int width, JsonNode report, String token) {
         realms.add(realm);
         widths.add(width);
         reports.add(report);
+        tokens.add(token);
         return PDF;
     }
 
@@ -68,6 +70,7 @@ class PdfEndpointsTest {
         assertEquals(List.of(1798), widths);
         assertEquals("Weekly", reports.get(0).get("name").asText());
         assertTrue(reports.get(0).get("template").get("widgets").isArray(), "the renderer gets the whole report");
+        assertEquals(List.of("admin-token"), tokens, "the page that is printed reads as the user");
     }
 
     @Test
@@ -86,6 +89,7 @@ class PdfEndpointsTest {
             assertEquals(403, refused.statusCode());
             assertEquals(200, city.postForBytes("/export/pdf", "{\"name\":\"Weekly\"}").statusCode());
             assertEquals(List.of("smartcity"), realms, "nothing was made for the other realm");
+            assertEquals(List.of("reader-token"), tokens);
         }
     }
 
@@ -142,7 +146,7 @@ class PdfEndpointsTest {
 
     @Test
     void passesOnWhyThePdfCouldNotBeMade() throws Exception {
-        try (TestServer failing = serving((realm, width, report) -> {
+        try (TestServer failing = serving((realm, width, report, token) -> {
             throw new ApiException(502, "The PDF could not be made: the browser stopped");
         })) {
             HttpResponse<String> response = failing.post("/export/pdf", "{}");

@@ -27,7 +27,8 @@ function serviceAsking(login) {
   const calls = [];
   ServiceClient.fetch = async (address, init) => {
     calls.push({ address, init });
-    return { ok: true, status: 200, json: async () => (address === '/login' ? login : {}) };
+    const json = address === '/login' ? login : {};
+    return { ok: true, status: 200, json: async () => json, blob: async () => new Blob() };
   };
   return calls;
 }
@@ -97,6 +98,19 @@ test('the page logs in at the Keycloak of OpenRemote with the client of the mana
     assert.equal(timers[0].ms, 10_000);
     timers[0].renew();
     assert.deepEqual(seen.updates, [20, 20], 'the open page renews its token every 10 seconds');
+  });
+
+test('a PDF is asked for with a token that lasts longer than the minute that the service may take to make it',
+  async () => {
+    const calls = serviceAsking(LOGIN);
+    const seen = fakeAdapter();
+    globalThis.setInterval = () => 0;
+
+    await logIn(new URL('https://localhost/services/report-studio/smartcity'));
+    await ServiceClient.postForFile('/export/pdf', { name: 'Weekly' });
+
+    assert.deepEqual(seen.updates, [70], 'a token that runs out within 70 seconds is renewed first');
+    assert.equal(calls[1].init.headers.Authorization, 'Bearer token-2');
   });
 
 test('a call has the token of the login next to its own headers', async () => {

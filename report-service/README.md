@@ -308,10 +308,13 @@ refuses what is not a report.
 this service in it, in a window as wide as the report is in Preview, and has it print the page when it is drawn. That
 page is the report as in Preview, without the toolbar and the sidebar; it reads the assets and data points from this
 service, as the interface does, so the PDF shows what the author saw. The service drives the browser with Playwright
-for Java (`ChromiumPdfRenderer`): it gives the page the report and the width, and waits until the page says that it is
-drawn. The [frontend README](../frontend/README.md#the-pdf-export) describes the page. The browser ends when the PDF is
-made, and its profile is removed. A PDF of a report with a few widgets takes about two seconds on a development
-machine, longer for a report with much data.
+for Java (`ChromiumPdfRenderer`): it gives the page the report, the width and the access token of the user who asked
+for the PDF, and waits until the page says that it is drawn. The page sends the token with its calls to this service,
+as the interface does, so it reads only what the user may read; an image of the report on another server is loaded as
+an image, which gets no token. The interface asks for a PDF with a token that is valid for at least 70 seconds, longer
+than a PDF may take. The [frontend README](../frontend/README.md#the-pdf-export) describes the page. The browser ends
+when the PDF is made, and its profile is removed. A PDF of a report with a few widgets takes about two seconds on a
+development machine, longer for a report with much data.
 
 **Which browser.** Playwright's own Chromium, in the new headless mode (Playwright's `chromium` channel). Install it
 once on a machine with `./gradlew installBrowser`, which runs Playwright's CLI with `install --no-shell chromium` and
@@ -329,8 +332,7 @@ for its turn (`503`). A PDF that is not ready within a minute is a `502`, and so
 the answer then has its message. The endpoint needs the role `read:services`, as the data endpoints do, and the browser
 opens whatever the report refers to, such as the address of an image, from the machine of the service. With
 `OR_INSECURE_TLS=true` the browser accepts any TLS certificate, so that an image can be on a server with a self-signed
-one. **Not done yet:** the page that is printed reads the data from this service without the login of the user, so a
-PDF can only be made with `REQUIRE_LOGIN=false` until the login is passed on to it.
+one.
 
 ## Saved reports
 

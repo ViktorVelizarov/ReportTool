@@ -168,16 +168,21 @@ class ReportServiceTest {
     }
 
     @Test
-    void makesThePdfOfAReportWithTheWebInterfaceAndTheDataOfTheManager(@TempDir Path reports) throws Exception {
+    void makesThePdfOfAReportWithTheWebInterfaceAndTheDataOfTheManagerAsTheUser(@TempDir Path reports)
+            throws Exception {
         assumeTrue(ChromiumPdfRenderer.isInstalled(), "needs Playwright's Chromium: ./gradlew installBrowser");
-        try (FakeManager manager = new FakeManager()
-                .respond("POST /asset/query", FakeManager.ASSETS)
-                .respond("POST /asset/count", "2")
-                .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
-            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false, AS_ADMIN);
+        try (FakeKeycloak keycloak = new FakeKeycloak("master");
+             FakeManager manager = new FakeManager()
+                     .respond("POST /asset/query", FakeManager.ASSETS)
+                     .respond("POST /asset/count", "2")
+                     .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
+            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false,
+                    new AccessTokens(keycloak.url(), "master", HttpClient.newHttpClient()));
             try {
+                String login = "Bearer " + keycloak.token("master").signed();
                 HttpRequest request = HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/export/pdf"))
+                        .header("Authorization", login)
                         .POST(HttpRequest.BodyPublishers.ofString(REPORT))
                         .build();
 
@@ -191,6 +196,7 @@ class ReportServiceTest {
                 assertEquals(1, Pdfs.pageCount(response.body()), "the cover, the text and the widget fit on one page");
                 assertTrue(manager.calls().contains("GET /model/assetInfos"), "the page read the asset model");
                 assertTrue(manager.calls().contains("POST /asset/query"), "the widget read the assets");
+                assertEquals(login, manager.lastAuthorization("POST /asset/query"), "as the user who asked");
             } finally {
                 server.stop(0);
             }
