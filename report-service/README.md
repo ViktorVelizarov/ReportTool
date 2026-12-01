@@ -192,10 +192,8 @@ reports needs `write:services`, which Write includes. A user can also open it at
 the keys that the tokens are signed with from Keycloak inside the stack; the issuer of the tokens is Keycloak's public
 address (see [Configuration](#configuration)).
 
-To add Report Studio to another OpenRemote stack, take the service `report-studio` and its volume from
-`docker-compose.yml`, add the two parts of `haproxy.cfg` that are marked "Report Studio" to the configuration of the
-stack's proxy (`HAPROXY_CONFIG`), and set `SERVICE_URL` to the address of the manager followed by
-`/services/report-studio`.
+To add a released version of Report Studio to another OpenRemote stack, without building it, follow the
+[installation guide](../docker/README.md).
 
 The image is about 1.3 GB: Chromium and its libraries 0.8 GB, Java 0.3 GB and the libraries of the service 0.24 GB,
 nearly all of it Playwright's driver. A change of the code only builds a new layer of 1.5 MB. The service runs as the
