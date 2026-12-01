@@ -1,0 +1,2 @@
+# Secrets: the settings files with credentials, in any folder of the repository (their .env.example files are committed)
+.env
