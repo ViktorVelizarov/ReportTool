@@ -59,7 +59,7 @@ public final class TestServer implements AutoCloseable {
     }
 
     /** Sends the body with the method as this content type, or without a content type when it is null. */
-    public HttpResponse<String> sendAs(String contentType, String method, String path, String body)
+    public HttpResponse<String> sendWithType(String contentType, String method, String path, String body)
             throws IOException, InterruptedException {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url() + path))
                 .method(method, HttpRequest.BodyPublishers.ofString(body));
@@ -72,6 +72,23 @@ public final class TestServer implements AutoCloseable {
     /** Like {@link #post}, for an answer that is a file and not text. */
     public HttpResponse<byte[]> postForBytes(String path, String body) throws IOException, InterruptedException {
         return http.send(jsonRequest("POST", path, body), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    /** A GET with this {@code Authorization} header. */
+    public HttpResponse<String> getAs(String authorization, String path) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url() + path))
+                .header("Authorization", authorization)
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** Sends the body as JSON with the method and this {@code Authorization} header. */
+    public HttpResponse<String> sendAs(String authorization, String method, String path, String body)
+            throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(jsonRequest(method, path, body), (name, value) -> true)
+                .header("Authorization", authorization)
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpRequest jsonRequest(String method, String path, String body) {

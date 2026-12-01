@@ -22,7 +22,7 @@ class StaticHandlerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        StaticHandler handler = new StaticHandler();
+        StaticHandler handler = new StaticHandler(List.of("https://manager.example", "http://localhost:8080"));
         server = new TestServer(http -> http.createContext("/", handler));
     }
 
@@ -42,13 +42,17 @@ class StaticHandlerTest {
     }
 
     @Test
-    void letsTheBrowserRevalidateAndTheManagerEmbedThePage() throws Exception {
+    void letsTheBrowserRevalidateAndOnlyTheManagerEmbedThePage() throws Exception {
         HttpResponse<String> response = server.get("/");
 
         assertEquals("no-cache", response.headers().firstValue("Cache-Control").orElse(null));
         assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElse(null));
-        // the manager embeds the page in an iframe, so it must not forbid framing
+        // the manager embeds the page in an iframe, which X-Frame-Options cannot allow for another address
         assertTrue(response.headers().firstValue("X-Frame-Options").isEmpty());
+        assertEquals("frame-ancestors 'self' https://manager.example http://localhost:8080",
+                response.headers().firstValue("Content-Security-Policy").orElse(null));
+        assertEquals("frame-ancestors 'self' https://manager.example http://localhost:8080",
+                server.get("/js/main.js").headers().firstValue("Content-Security-Policy").orElse(null));
     }
 
     @Test

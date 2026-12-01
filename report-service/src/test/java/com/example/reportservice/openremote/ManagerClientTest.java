@@ -55,6 +55,27 @@ class ManagerClientTest {
     }
 
     @Test
+    void callsAsAUserInTheRealmTheyAreLoggedInToWithTheirTokenWithoutLoggingInItself() throws Exception {
+        ManagerApi user = client.as("smartcity", "user-token");
+
+        assertEquals(1, user.request("GET", "/thing", null).get("a").asInt());
+        user.request("POST", "/thing", Json.object().put("b", 2));
+
+        assertEquals("smartcity", manager.lastRealm("GET /thing"));
+        assertEquals(2, manager.lastBody("POST /thing").get("b").asInt());
+        assertEquals(List.of("Bearer user-token", "Bearer user-token"), manager.authHeaders());
+        assertEquals(0, manager.tokenCalls());
+    }
+
+    @Test
+    void callsAsTheServiceUserForAUserWithoutAToken() throws Exception {
+        client.as("smartcity", null).request("GET", "/thing", null);
+
+        assertEquals("master", manager.lastRealm("GET /thing"));
+        assertEquals(List.of("Bearer token1"), manager.authHeaders());
+    }
+
+    @Test
     void reusesTheTokenUntilItExpires() throws Exception {
         client.request("GET", "/thing", null);
         client.request("GET", "/thing", null);

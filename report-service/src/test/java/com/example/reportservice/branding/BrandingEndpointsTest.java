@@ -3,9 +3,12 @@ package com.example.reportservice.branding;
 import static com.example.reportservice.support.TestServer.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.example.reportservice.auth.LoginException;
 import com.example.reportservice.support.FakeManager;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -35,7 +38,7 @@ class BrandingEndpointsTest {
     @BeforeEach
     void setUp() throws Exception {
         manager = new FakeManager().respond(CALL, CONFIG);
-        Router router = new Router();
+        Router router = new Router(Logins.as(Logins.ADMIN));
         new BrandingEndpoints(manager.client()).register(router);
         server = new TestServer(router::register);
     }
@@ -62,9 +65,60 @@ class BrandingEndpointsTest {
         assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("application/json"));
         JsonNode branding = json(response);
         assertEquals("#29ABE2", branding.get("primaryColour").asText());
-        // the path of the logo is on the manager, so the browser gets the address at which it reaches the manager
-        assertTrue(branding.get("logo").asText().matches("http://127\\.0\\.0\\.1:\\d+/images/logo_manufacturer\\.svg"));
+        // the logo is a file of the manager, so the page gets it from this service, relative to the page
+        assertEquals("branding/logo?realm=manufacturer", branding.get("logo").asText());
         assertEquals(2, branding.size());
+    }
+
+    @Test
+    void servesTheLogoOfTheRealmFromTheManagerWithoutAToken() throws Exception {
+        manager.serveFile("/images/logo_manufacturer.svg", "image/svg+xml", "<svg/>");
+
+        HttpResponse<String> response = server.get("/branding/logo?realm=manufacturer");
+
+        assertEquals(200, response.statusCode());
+        assertEquals("image/svg+xml", response.headers().firstValue("Content-Type").orElse(""));
+        assertEquals("<svg/>", response.body());
+        assertTrue(manager.calls().contains("GET /images/logo_manufacturer.svg"));
+        assertNull(manager.authHeaders().getLast(), "a logo is public: the token of the service user stays home");
+    }
+
+    @Test
+    void servesTheLogoToAnyoneButTheBrandingOnlyToAUserWhoIsLoggedIn() throws Exception {
+        manager.serveFile("/images/logo_manufacturer.svg", "image/svg+xml", "<svg/>");
+        Router router = new Router(authorization -> {
+            throw new LoginException("a login is needed");
+        });
+        new BrandingEndpoints(manager.client()).register(router);
+
+        try (TestServer anyone = new TestServer(router::register)) {
+            assertEquals(200, anyone.get("/branding/logo?realm=manufacturer").statusCode());
+            assertEquals(401, anyone.get("/branding?realm=manufacturer").statusCode());
+        }
+    }
+
+    @Test
+    void hasNoLogoToServeWhenTheRealmHasNoneOnTheManager() throws Exception {
+        assertEquals(404, server.get("/branding/logo?realm=master").statusCode());
+
+        manager.respond(CALL, """
+                {"realms":{"manufacturer":{"logo":"https://example.org/logo.png"}}}""");
+        assertEquals(404, server.get("/branding/logo?realm=manufacturer").statusCode(), "the browser loads that one");
+    }
+
+    @Test
+    void servesOnlyALogoThatIsAnImage() throws Exception {
+        manager.serveFile("/images/logo_manufacturer.svg", "text/html", "<script>alert(1)</script>");
+
+        HttpResponse<String> response = server.get("/branding/logo?realm=manufacturer");
+
+        assertEquals(502, response.statusCode());
+        assertTrue(json(response).get("error").asText().contains("not an image"));
+    }
+
+    @Test
+    void reportsALogoThatTheManagerDoesNotHaveAsBadGateway() throws Exception {
+        assertEquals(502, server.get("/branding/logo?realm=manufacturer").statusCode());
     }
 
     @Test
@@ -81,10 +135,10 @@ class BrandingEndpointsTest {
     }
 
     @Test
-    void readsTheRealmOfTheServiceUserWithoutARealmParameter() throws Exception {
+    void readsTheRealmOfTheUserWithoutARealmParameter() throws Exception {
         JsonNode config = json(server.get("/branding"));
 
-        // the service user is in the master realm, which this configuration does not know
+        // the user is in the master realm, which this configuration does not know
         assertEquals(0, config.size());
 
         assertEquals("#FF0000", brandingFor("master", """

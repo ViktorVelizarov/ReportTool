@@ -6,9 +6,8 @@ import { newSchedule } from '../js/model/schedule.js';
 import {
   addWidget, approveAllBlocks, approveBlock, countApproved, countDrafts, createStore, editBlock, failGenerating,
   finishGenerating, hasUnsavedChanges, initialState, jsonCopy, loadReport, newReport, removeAllBlocks, removeBlock,
-  removeWidget,
-  reportOf, reportSaved, selectWidget, setEditMode, setInstructions, setName, setPeriod, setSavedReports, setSchedule,
-  setTemplate, startGenerating, updateWidget,
+  removeWidget, reportOf, reportSaved, selectWidget, setEditMode, setInstructions, setName, setPeriod, setReadOnly,
+  setSavedReports, setSchedule, setTemplate, startGenerating, updateWidget,
 } from '../js/state.js';
 import { REPORT } from './helpers/report.js';
 
@@ -168,6 +167,18 @@ test('the name changes, and the preview has no selected widget', () => {
   assert.equal(preview.editMode, false);
   assert.equal(preview.selectedId, undefined);
   assert.equal(setEditMode(preview, false), preview);
+});
+
+test('a user who may only look at the reports previews them and has nothing to save, as in Insights', () => {
+  const reader = setReadOnly(selectWidget(withReport(), 'irrigation-1'), true);
+
+  assert.equal(reader.editMode, false);
+  assert.equal(reader.selectedId, undefined);
+  assert.equal(setEditMode(reader, true), reader, 'the report cannot be edited');
+  assert.equal(newReport(reader).editMode, false);
+  assert.equal(hasUnsavedChanges(setPeriod(withReport(), 'last30')), true);
+  assert.equal(hasUnsavedChanges(setPeriod(reader, 'last30')), false, 'what changes on the page cannot be saved');
+  assert.equal(setReadOnly(initialState(NOW), false).editMode, true, 'a user who may write edits a new report');
 });
 
 test('a new report is empty, is not a saved report and keeps the time frame', () => {

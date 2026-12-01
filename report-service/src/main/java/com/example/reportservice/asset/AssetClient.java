@@ -2,6 +2,7 @@ package com.example.reportservice.asset;
 
 import com.example.reportservice.json.Json;
 import com.example.reportservice.openremote.HttpStatusException;
+import com.example.reportservice.openremote.ManagerApi;
 import com.example.reportservice.openremote.ManagerClient;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -12,15 +13,17 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Reads assets from the manager's asset API ({@code /api/{realm}/asset}) in the realm of the service user, and names
- * the realm to read in the query. Needs the {@code read:assets} role, and for a realm other than the service user's own
- * a super user: the manager refuses any other service user. {@code realm} must be a valid realm name.
+ * Reads assets from the manager's asset API ({@code /api/{realm}/asset}) as the user who asks (see
+ * {@link ManagerClient#as}), in the realm they are logged in to, and names the realm to read in the query. The manager
+ * gives the assets that the user may read: those of their own realm, or of any realm for a super user, with the role
+ * {@code read:assets}, and to a restricted user only the assets that are linked to them, with only the attributes that
+ * restricted users may read. {@code realm} must be a valid realm name.
  */
 final class AssetClient {
 
-    private final ManagerClient manager;
+    private final ManagerApi manager;
 
-    AssetClient(ManagerClient manager) {
+    AssetClient(ManagerApi manager) {
         this.manager = manager;
     }
 
@@ -53,9 +56,10 @@ final class AssetClient {
     }
 
     /**
-     * Loads one asset of the realm with all its attributes, or returns empty if the realm has no such asset. The
-     * manager gives a super user an asset of any realm by its ID, so the realm of the asset is checked. {@code assetId}
-     * must be a valid asset ID.
+     * Loads one asset of the realm with all the attributes that the user may read, or returns empty if the realm has no
+     * such asset for the user. The manager gives a super user an asset of any realm by its ID, so the realm of the
+     * asset is checked; it refuses (403) an asset of another realm to any other user, and to a restricted user an asset
+     * that is not linked to them, which is no asset for them either. {@code assetId} must be a valid asset ID.
      */
     Optional<Asset> get(String realm, String assetId) throws IOException, InterruptedException {
         try {
@@ -63,7 +67,7 @@ final class AssetClient {
             return Optional.of(ManagerClient.convert(asset, new TypeReference<Asset>() { }))
                     .filter(found -> realm.equals(found.realm()));
         } catch (HttpStatusException e) {
-            if (e.status() == 404) {
+            if (e.status() == 404 || e.status() == 403) {
                 return Optional.empty();
             }
             throw e;

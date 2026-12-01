@@ -46,7 +46,8 @@ class ChromiumPdfRendererTest {
                 name: request.report.name,
                 template: request.report.template.id,
                 print: matchMedia('print').matches,
-                search: location.search
+                search: location.search,
+                token: request.token ?? null
               }) };
             </script>""";
 
@@ -105,7 +106,7 @@ class ChromiumPdfRendererTest {
         Set<String> before = profiles();
 
         try (TestServer page = serving(TALL)) {
-            byte[] pdf = renderer(page, 30).render(null, 1280, REPORT);
+            byte[] pdf = renderer(page, 30).render("master", 1280, REPORT, null);
 
             assertTrue(Pdfs.isPdf(pdf));
             assertEquals(3, Pdfs.pageCount(pdf), "2 pages if it were printed at its own size");
@@ -120,7 +121,7 @@ class ChromiumPdfRendererTest {
 
         try (TestServer page = serving(ECHO)) {
             ApiException e = assertThrows(ApiException.class,
-                    () -> renderer(page, 30).render("manufacturer", 1000, REPORT));
+                    () -> renderer(page, 30).render("manufacturer", 1000, REPORT, null));
 
             assertEquals(502, e.status());
             String seen = e.getMessage();
@@ -134,12 +135,28 @@ class ChromiumPdfRendererTest {
     }
 
     @Test
+    void givesThePageTheTokenOfTheUserToSendWithItsCallsWhenThereIsOne() throws Exception {
+        assumeTrue(INSTALLED, NOT_INSTALLED);
+
+        try (TestServer page = serving(ECHO)) {
+            String withToken = assertThrows(ApiException.class,
+                    () -> renderer(page, 30).render("master", 1280, REPORT, "user-token")).getMessage();
+            String without = assertThrows(ApiException.class,
+                    () -> renderer(page, 30).render("master", 1280, REPORT, null)).getMessage();
+
+            assertTrue(withToken.contains("\"token\":\"user-token\""), withToken);
+            assertTrue(without.contains("\"token\":null"), without);
+        }
+    }
+
+    @Test
     void givesUpOnAPageThatIsNeverDrawn() throws Exception {
         assumeTrue(INSTALLED, NOT_INSTALLED);
         Set<String> before = profiles();
 
         try (TestServer page = serving(NEVER_DRAWN)) {
-            ApiException e = assertThrows(ApiException.class, () -> renderer(page, 5).render(null, 1280, REPORT));
+            ApiException e =
+                    assertThrows(ApiException.class, () -> renderer(page, 5).render("master", 1280, REPORT, null));
 
             assertEquals(502, e.status());
             assertTrue(e.getMessage().contains("not drawn in time"), e.getMessage());
@@ -155,7 +172,7 @@ class ChromiumPdfRendererTest {
         ChromiumPdfRenderer renderer = new ChromiumPdfRenderer("http://127.0.0.1:1", false, Duration.ofSeconds(30),
                 Map.of("PLAYWRIGHT_BROWSERS_PATH", browsers.toString(), "TEMP", temp, "TMP", temp, "TMPDIR", temp));
 
-        ApiException e = assertThrows(ApiException.class, () -> renderer.render(null, 1280, REPORT));
+        ApiException e = assertThrows(ApiException.class, () -> renderer.render("master", 1280, REPORT, null));
 
         assertEquals(502, e.status());
         assertTrue(e.getMessage().startsWith("The PDF could not be made: Executable doesn't exist at "),

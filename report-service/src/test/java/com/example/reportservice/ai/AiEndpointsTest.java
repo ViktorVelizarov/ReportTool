@@ -5,9 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.example.reportservice.auth.Authenticator;
+import com.example.reportservice.auth.LoginException;
 import com.example.reportservice.config.AiSettings;
 import com.example.reportservice.support.FakeManager;
 import com.example.reportservice.support.FakeModel;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -36,7 +39,7 @@ class AiEndpointsTest {
     @BeforeEach
     void setUp() throws Exception {
         model = new FakeModel();
-        start(new AiSettings(model.baseUrl(), "writer-1", "sk-123", Duration.ofSeconds(45)));
+        start(settings());
     }
 
     @AfterEach
@@ -45,12 +48,22 @@ class AiEndpointsTest {
         model.close();
     }
 
-    /** Starts the service with these settings of the model; null when AI text is not set up. */
+    /** The settings of the fake model. */
+    private AiSettings settings() {
+        return new AiSettings(model.baseUrl(), "writer-1", "sk-123", Duration.ofSeconds(45));
+    }
+
+    /** Starts the service with these settings of the model, null when AI text is not set up, for an author. */
     private void start(AiSettings settings) throws IOException {
+        start(settings, Logins.as(Logins.CITY_WRITER));
+    }
+
+    /** Starts the service with these settings of the model and the logins that it lets in. */
+    private void start(AiSettings settings, Authenticator logins) throws IOException {
         if (server != null) {
             server.close();
         }
-        Router router = new Router();
+        Router router = new Router(logins);
         new AiEndpoints(settings, now::get).register(router);
         server = new TestServer(router::register);
     }
@@ -89,6 +102,32 @@ class AiEndpointsTest {
 
         assertFalse(body.contains("sk-123"));
         assertFalse(body.contains("/v1"));
+    }
+
+    @Test
+    void sendsNothingToTheModelWithoutALogin() throws Exception {
+        start(settings(), authorization -> {
+            throw new LoginException("a login is needed");
+        });
+
+        HttpResponse<String> response = server.post("/ai/text", PROMPT);
+
+        assertEquals(401, response.statusCode());
+        assertEquals("a login is needed", json(response).get("error").asText());
+        assertEquals(401, server.get("/ai/status").statusCode(), "nor does it say which model it has");
+        assertTrue(model.requests().isEmpty(), "the model got nothing");
+    }
+
+    @Test
+    void sendsNothingToTheModelForAUserWhoMayOnlyReadTheReports() throws Exception {
+        start(settings(), Logins.as(Logins.CITY_READER));
+
+        HttpResponse<String> response = server.post("/ai/text", PROMPT);
+
+        assertEquals(403, response.statusCode());
+        assertEquals("this needs the role write:services", json(response).get("error").asText());
+        assertEquals(403, server.get("/ai/status").statusCode());
+        assertTrue(model.requests().isEmpty(), "the model got nothing");
     }
 
     @Test

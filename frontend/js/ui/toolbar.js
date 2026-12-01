@@ -194,17 +194,21 @@ export function mountToolbar(root, store, moment) {
     onclick: () => openInstructions(store, input => generate(store, input)),
   });
   const exportMenu = libraryMenu('Download the report');
-  // Without a model there is no text to generate, so the button is not there
+  // A user who may only look at the reports, as Insights is for a user without write:insights, gets no button that
+  // would change one: no editing, saving, deleting, scheduling or text, and a name they cannot change. Without a
+  // model there is no text to generate, so that button is not there either
+  const writer = !store.get().readOnly;
+  name.readonly = !writer;
   replaceChildren(root,
     name,
-    h('div', { class: 'toolbar-view' }, modeButton, periodSelect, savedSelect),
+    h('div', { class: 'toolbar-view' }, writer && modeButton, periodSelect, savedSelect),
     h('div', { class: 'toolbar-actions' },
-      saveTip, deleteTip, scheduleTip, AiService.status.available && generateTip, exportMenu.bar));
+      writer && [saveTip, deleteTip, scheduleTip, AiService.status.available && generateTip], exportMenu.bar));
 
   // The select of the saved reports shows the saved report that is open; what is chosen is done, and then it shows
   // again what is open, also when nothing could be done
   const showSaved = state => {
-    savedSelect.items = savedReportItems(state.saved);
+    savedSelect.items = savedReportItems(state.saved, writer);
     savedSelect.value = state.reportId ?? '';
   };
   savedSelect.addEventListener('change', async () => {

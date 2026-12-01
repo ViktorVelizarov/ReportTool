@@ -2,9 +2,10 @@ import { registerWidgetTypes } from './builder/index.js';
 import { AiService } from './data/ai-service.js';
 import { loadAssetModel } from './data/asset-model.js';
 import { loadBranding } from './data/branding.js';
+import { logIn } from './data/login.js';
 import { realmOf } from './data/realm.js';
 import { ReportContext } from './data/report-context.js';
-import { createStore, initialState } from './state.js';
+import { createStore, initialState, setReadOnly } from './state.js';
 import { mountBuilder } from './ui/builder.js';
 import { fitPrintToPage, mountPaper } from './ui/paper.js';
 import { readSaved, saveCurrent, warnBeforeLeaving } from './ui/saved-reports.js';
@@ -22,12 +23,16 @@ function reportMoment() {
 async function start() {
   const store = createStore(initialState(reportMoment()));
   try {
+    // The page logs in before it reads anything, when the service asks for a login. A user without the role to change
+    // the saved reports only looks at them, as Insights is for a user without the role to change its dashboards.
+    const mayWrite = await logIn(location);
+    store.update(state => setReadOnly(state, !mayWrite));
     // The builder asks for the asset types without waiting, so the model is read before the report is shown. The look
     // of the realm is read with it, so that the page is not drawn in the colour of OpenRemote first, and so are the
     // saved reports, so that the menu of them is complete from the start. The page starts without them if they cannot
-    // be read: the menu then offers to try again. Whether a model is set up to write text is read with them too: the
-    // toolbar has no button for it when there is none.
-    await Promise.all([loadAssetModel(), loadBranding(), readSaved(store), AiService.loadStatus()]);
+    // be read: the menu then offers to try again. Whether a model is set up to write text is read with them too, for a
+    // user who may change the reports, as only they may have text written: the toolbar has no button for it otherwise.
+    await Promise.all([loadAssetModel(), loadBranding(), readSaved(store), mayWrite && AiService.loadStatus()]);
   } catch (error) {
     console.error(error);
     showStartupError(document.querySelector('main'), error.message);

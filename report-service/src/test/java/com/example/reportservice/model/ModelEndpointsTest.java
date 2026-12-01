@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.reportservice.support.FakeManager;
+import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.TestServer;
 import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,7 +25,7 @@ class ModelEndpointsTest {
     @BeforeEach
     void setUp() throws Exception {
         manager = new FakeManager().respond(CALL, FakeManager.ASSET_INFOS);
-        Router router = new Router();
+        Router router = new Router(Logins.as(Logins.ADMIN));
         new ModelEndpoints(manager.client()).register(router);
         server = new TestServer(router::register);
     }

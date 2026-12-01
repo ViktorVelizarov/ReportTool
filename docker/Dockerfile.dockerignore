@@ -1,0 +1,14 @@
+# What docker/Dockerfile may see of the repository: only the files that the build needs, so that the .env file with
+# the secrets, the saved reports, build output and the tests stay out of the build and out of the image.
+**
+!report-service/gradlew
+!report-service/settings.gradle
+!report-service/build.gradle
+!report-service/gradle/
+!report-service/src/main/
+!frontend/index.html
+!frontend/render.html
+!frontend/css/
+!frontend/js/
+!frontend/vendor/
+**/README.md

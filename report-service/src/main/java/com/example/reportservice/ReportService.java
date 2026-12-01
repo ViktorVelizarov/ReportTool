@@ -2,6 +2,9 @@ package com.example.reportservice;
 
 import com.example.reportservice.ai.AiEndpoints;
 import com.example.reportservice.asset.AssetEndpoints;
+import com.example.reportservice.auth.Access;
+import com.example.reportservice.auth.AccessTokens;
+import com.example.reportservice.auth.Authenticator;
 import com.example.reportservice.branding.BrandingEndpoints;
 import com.example.reportservice.config.AiSettings;
 import com.example.reportservice.config.Config;
@@ -11,9 +14,11 @@ import com.example.reportservice.export.PdfEndpoints;
 import com.example.reportservice.export.PdfRenderer;
 import com.example.reportservice.json.Json;
 import com.example.reportservice.model.ModelEndpoints;
+import com.example.reportservice.openremote.HttpClients;
 import com.example.reportservice.openremote.ManagerClient;
 import com.example.reportservice.openremote.ServiceRegistration;
 import com.example.reportservice.report.ReportEndpoints;
+import com.example.reportservice.web.BasePath;
 import com.example.reportservice.web.Router;
 import com.example.reportservice.web.StaticHandler;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -23,6 +28,7 @@ import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,7 +57,8 @@ public final class ReportService {
         }
 
         ManagerClient manager = new ManagerClient(config);
-        HttpServer server = startServer(config.port(), manager, config.reportsDir(), config.insecureTls(), config.ai());
+        HttpServer server = startServer(config.port(), config.basePath(), config.frameAncestors(), manager,
+                config.reportsDir(), config.insecureTls(), authenticator(config), config.ai());
         ServiceRegistration registration =
                 new ServiceRegistration(manager, describeService(config), config.globalService(), HEARTBEAT);
         registration.start();
@@ -66,16 +73,30 @@ public final class ReportService {
         } else {
             LOG.info("AI text is set up: the model {} at {}", config.ai().model(), config.ai().host());
         }
-        LOG.info("Listening on http://localhost:{}/", config.port());
+        LOG.info("Listening on port {}; the manager opens the web interface at {}/",
+                config.port(), config.serviceUrl());
     }
 
     /**
-     * What the service tells the manager about itself. The address of a global service ends in {@code {realm}}, which
-     * the manager replaces with the realm that is open in its UI: with the realm name for a super user
-     * ({@code /manufacturer}) and with {@code ?realm=manufacturer} for other users.
+     * How a request is let in: with the access token of a user who is logged in to OpenRemote, checked against the
+     * keys of Keycloak, or, with REQUIRE_LOGIN=false, without a login at all.
+     */
+    private static Authenticator authenticator(Config config) {
+        if (config.requireLogin()) {
+            return new AccessTokens(config.keycloakUrl(), config.realm(), HttpClients.create(config.insecureTls()));
+        }
+        LOG.warn("REQUIRE_LOGIN=false: anyone who can reach the service reads every realm that the service user may. "
+                + "For local development only, NEVER in production");
+        return Authenticator.withoutLogin(config.realm());
+    }
+
+    /**
+     * What the service tells the manager about itself. Its address is {@code SERVICE_URL}; that of a global service
+     * ends in {@code {realm}}, which the manager replaces with the realm that is open in its UI: with the realm name
+     * for a super user ({@code /manufacturer}) and with {@code ?realm=manufacturer} for other users.
      */
     static ObjectNode describeService(Config config) throws IOException {
-        String homepage = "http://localhost:" + config.port() + (config.globalService() ? "/{realm}" : "/");
+        String homepage = config.serviceUrl() + (config.globalService() ? "/{realm}" : "/");
         return Json.object()
                 .put("serviceId", SERVICE_ID)
                 .put("label", "Report Studio")
@@ -86,14 +107,17 @@ public final class ReportService {
     }
 
     /**
-     * Starts the server for the data endpoints, the saved reports, the PDF export, the AI text and, for every other
-     * path, the web interface. The reports are kept in {@code reportsDir}. The PDFs are made by Playwright's Chromium
-     * when it is installed. {@code ai} is the model that is set up to write the text of a report, or null when there is
-     * none.
+     * Starts the server for the data endpoints, the saved reports, the PDF export, the AI text, the login of the web
+     * interface and, for every other path, the web interface, all of them also under {@code basePath} (see
+     * {@link BasePath}), which the pages of {@code frameAncestors} may show in a frame. The endpoints let in the
+     * requests that {@code logins} lets in. The reports are kept in {@code reportsDir}. The PDFs are made by
+     * Playwright's Chromium when it is installed. {@code ai} is the model that is set up to write the text of a report,
+     * or null when there is none.
      */
-    static HttpServer startServer(int port, ManagerClient manager, Path reportsDir, boolean insecureTls, AiSettings ai)
-            throws IOException {
-        ReportEndpoints reports = new ReportEndpoints(reportsDir, Clock.systemUTC(), manager.realm());
+    static HttpServer startServer(int port, String basePath, List<String> frameAncestors, ManagerClient manager,
+            Path reportsDir, boolean insecureTls, Authenticator logins, AiSettings ai) throws IOException {
+        ReportEndpoints reports =
+                new ReportEndpoints(reportsDir, Clock.systemUTC(), user -> manager.as(user.realm(), user.token()));
         HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
         // the browser opens the web interface at this address, which is why the port is known only now
         String address = "http://127.0.0.1:" + server.getAddress().getPort();
@@ -101,7 +125,7 @@ public final class ReportService {
                 ? new ChromiumPdfRenderer(address, insecureTls)
                 : PdfEndpoints.UNAVAILABLE;
 
-        Router router = new Router(new StaticHandler());
+        Router router = new Router(new StaticHandler(frameAncestors), logins);
         new AiEndpoints(ai, Clock.systemUTC()).register(router);
         new AssetEndpoints(manager).register(router);
         new BrandingEndpoints(manager).register(router);
@@ -109,9 +133,11 @@ public final class ReportService {
         new ModelEndpoints(manager).register(router);
         new PdfEndpoints(pdf).register(router);
         reports.register(router);
+        // how the web interface logs in, which it asks before it has a login
+        router.get("/login", Access.PUBLIC, request -> logins.pageLogin());
 
         server.setExecutor(Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("http-", 1).factory()));
-        router.register(server);
+        BasePath.serveUnder(router.register(server), basePath);
         server.start();
         return server;
     }

@@ -85,7 +85,7 @@ export function persistReport(store) {
 
 /** Saves the report that is open, and says so. */
 export async function saveCurrent(store) {
-  if (!store.get().template.widgets.length) return;
+  if (store.get().readOnly || !store.get().template.widgets.length) return;
   const openId = store.get().reportId;
   const saved = await persistReport(store);
   if (saved) showToast(`${saved.id === openId ? 'Updated' : 'Saved'} “${saved.name}”`, { tone: 'success' });
@@ -144,13 +144,14 @@ const NEW_REPORT = 'new-report';
 const READ_AGAIN = 'read-again';
 
 /**
- * The items of the select of the saved reports: a new report, and the saved ones. When the service could not say which
- * there are, the select offers to ask again.
+ * The items of the select of the saved reports: a new report, for a user who may make one, and the saved ones. When
+ * the service could not say which there are, the select offers to ask again.
  */
-export function savedReportItems(saved) {
+export function savedReportItems(saved, mayWrite = true) {
   const reports = saved === null
     ? [{ label: 'Saved reports could not be read. Try again', value: READ_AGAIN }]
     : saved.map(report => ({ label: report.name, value: report.id }));
+  if (!mayWrite) return reports;
   return [
     { label: 'New report', value: NEW_REPORT },
     ...(reports.length > 0 ? [{ component: 'hr' }, ...reports] : []),

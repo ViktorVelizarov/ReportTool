@@ -1,8 +1,11 @@
 package com.example.reportservice.config;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +17,12 @@ import org.slf4j.LoggerFactory;
  * Service settings, read from environment variables and an optional {@code .env} file (environment wins).
  *
  * @param realm         the realm of the service user, which is also the realm that is read when a request names none
+ * @param serviceUrl    the address that the manager opens the web interface at, without a slash at the end, such as
+ *                      {@code https://example.com/services/report-studio} behind OpenRemote's proxy
+ * @param frameAncestors the addresses besides the service's own that may show the web interface in a frame, as origins
+ *                      such as {@code https://manager.example.com}: those of the manager
  * @param globalService whether the service registers as a global service, which the manager shows in every realm
+ * @param requireLogin  whether a request needs the access token of a user who is logged in to OpenRemote
  * @param reportsDir    the folder in which the saved reports are kept
  * @param ai            the model that writes the text of a report, or null when AI text is not set up
  */
@@ -25,8 +33,11 @@ public record Config(
         String clientId,
         String clientSecret,
         int port,
+        String serviceUrl,
+        List<String> frameAncestors,
         boolean insecureTls,
         boolean globalService,
+        boolean requireLogin,
         Path reportsDir,
         AiSettings ai) {
 
@@ -59,17 +70,88 @@ public record Config(
             throw new IllegalArgumentException("OR_GLOBAL_SERVICE=true needs OR_REALM=" + MASTER_REALM
                     + ": the manager only accepts global services from a super user of the master realm");
         }
+        int port = Integer.parseInt(optional(env, "PORT", "5000"));
+        String managerUrl = optional(env, "OR_MANAGER", "http://127.0.0.1:8080");
+        String managerOrigin = originOf(managerUrl);
         return new Config(
-                optional(env, "OR_MANAGER", "http://127.0.0.1:8080"),
+                managerUrl,
                 optional(env, "OR_KEYCLOAK", "http://127.0.0.1:8081/auth"),
                 realm,
                 required(env, "OR_CLIENT_ID"),
                 required(env, "OR_CLIENT_SECRET"),
-                Integer.parseInt(optional(env, "PORT", "5000")),
+                port,
+                serviceUrl(optional(env, "SERVICE_URL", "http://localhost:" + port)),
+                frameAncestors(optional(env, "FRAME_ANCESTORS", managerOrigin == null ? "" : managerOrigin)),
                 Boolean.parseBoolean(optional(env, "OR_INSECURE_TLS", "false")),
                 globalService,
+                requireLogin(optional(env, "REQUIRE_LOGIN", "true")),
                 Path.of(optional(env, "REPORTS_DIR", "data/reports")),
                 AiSettings.from(env));
+    }
+
+    /** Only {@code false} turns the login off, and a value that is neither is refused rather than read as either. */
+    private static boolean requireLogin(String value) {
+        if (!value.equals("true") && !value.equals("false")) {
+            throw new IllegalArgumentException("REQUIRE_LOGIN must be true or false, not " + value);
+        }
+        return value.equals("true");
+    }
+
+    /**
+     * The path that the service is served under: the path of {@link #serviceUrl}, such as
+     * {@code /services/report-studio}, or {@code ""} when the web interface is at the root of its host.
+     */
+    public String basePath() {
+        return URI.create(serviceUrl).getRawPath();
+    }
+
+    /** The address without a slash at the end, after checking that it is an http or https address without a query. */
+    private static String serviceUrl(String value) {
+        if (!isWebAddress(value)) {
+            throw new IllegalArgumentException("SERVICE_URL must be an http or https address without a query, such as "
+                    + "https://example.com/services/report-studio, not " + value);
+        }
+        return value.replaceAll("/+$", "");
+    }
+
+    /**
+     * The origins of the addresses, separated by spaces, that may show the web interface in a frame: by default that of
+     * the manager ({@code OR_MANAGER}), which shows it on its Services page. A path of an address does not count.
+     */
+    private static List<String> frameAncestors(String value) {
+        List<String> origins = new ArrayList<>();
+        for (String address : value.strip().split("\\s+")) {
+            if (address.isEmpty()) {
+                continue;
+            }
+            String origin = originOf(address);
+            if (origin == null) {
+                throw new IllegalArgumentException("FRAME_ANCESTORS must be the http or https addresses of the "
+                        + "manager, separated by spaces, such as https://manager.example.com, not " + address);
+            }
+            origins.add(origin);
+        }
+        return List.copyOf(origins);
+    }
+
+    /** The origin of an http or https address, such as {@code https://example.com:8443}; null for another value. */
+    private static String originOf(String address) {
+        if (!isWebAddress(address)) {
+            return null;
+        }
+        URI uri = URI.create(address);
+        return uri.getRawUserInfo() != null ? null
+                : uri.getScheme() + "://" + uri.getHost() + (uri.getPort() < 0 ? "" : ":" + uri.getPort());
+    }
+
+    private static boolean isWebAddress(String value) {
+        try {
+            URI uri = new URI(value);
+            return ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) && uri.getHost() != null
+                    && uri.getRawQuery() == null && uri.getRawFragment() == null;
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 
     /**
@@ -112,7 +194,9 @@ public record Config(
     @Override
     public String toString() {
         return "Config[managerUrl=" + managerUrl + ", keycloakUrl=" + keycloakUrl + ", realm=" + realm
-                + ", clientId=" + clientId + ", port=" + port + ", insecureTls=" + insecureTls
-                + ", globalService=" + globalService + ", reportsDir=" + reportsDir + ", ai=" + ai + "]";
+                + ", clientId=" + clientId + ", port=" + port + ", serviceUrl=" + serviceUrl
+                + ", frameAncestors=" + frameAncestors + ", insecureTls=" + insecureTls
+                + ", globalService=" + globalService + ", requireLogin=" + requireLogin
+                + ", reportsDir=" + reportsDir + ", ai=" + ai + "]";
     }
 }

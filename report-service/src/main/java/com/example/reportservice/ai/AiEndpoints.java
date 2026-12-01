@@ -1,5 +1,6 @@
 package com.example.reportservice.ai;
 
+import com.example.reportservice.auth.Access;
 import com.example.reportservice.config.AiSettings;
 import com.example.reportservice.web.ApiException;
 import com.example.reportservice.web.Request;
@@ -9,7 +10,9 @@ import java.time.InstantSource;
 
 /**
  * The AI text endpoints: {@code GET /ai/status} and {@code POST /ai/text}. The paths have two parts, so that a realm
- * that is called {@code ai} can still be opened as {@code /ai}.
+ * that is called {@code ai} can still be opened as {@code /ai}. Both are for a user with the role
+ * {@code write:services}, as OpenRemote asked: having the text written is part of making a report. Without a login, or
+ * without the role, nothing is sent to the model.
  */
 public final class AiEndpoints {
 
@@ -37,8 +40,8 @@ public final class AiEndpoints {
     }
 
     public void register(Router router) {
-        router.get("/ai/status", request -> status);
-        router.post("/ai/text", this::writeText);
+        router.get("/ai/status", Access.WRITE, request -> status);
+        router.post("/ai/text", Access.WRITE, this::writeText);
     }
 
     /**

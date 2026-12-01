@@ -12,20 +12,38 @@ site (plain ES modules, no build step, nothing to install) that the report servi
 
 ## Run
 
-The page needs the report service, which serves this folder at its root and answers the calls of the page:
+The page needs the report service, which serves this folder and answers the calls of the page. In OpenRemote's Docker
+stack the page is at `https://localhost/services/report-studio/`, behind the proxy of the stack, where it logs in (see
+"Run in Docker" in the [service README](../report-service/README.md#run-in-docker)). On a development machine, with
+`REQUIRE_LOGIN=false` in the `.env` of the service (see the login below):
 
 ```
 cd ../report-service
 ./gradlew run --console=plain      # http://localhost:5000/
 ```
 
-The build copies this folder into the service, so a change here needs a restart of the service. The service needs a
-running OpenRemote manager; see its README for the settings.
+The build copies this folder into the service, so a change here needs a restart of the service, or a new image in
+Docker. The service needs a running OpenRemote manager; see its README for the settings.
+
+**The login.** The service lets in only the calls of users who are logged in to OpenRemote, so the page logs in first
+(`js/data/login.js`), as the page of OpenRemote's ml-forecast service does: it asks the service whether a login is
+needed and where Keycloak is (`GET /login`), and then logs in with Keycloak's own adapter (`vendor/keycloak.js`, in the
+version that the manager uses) and the manager's client `openremote`. A user who is logged in to OpenRemote already, as
+in the manager around the page, gets in without seeing a login; any other user is sent to OpenRemote's login first and
+comes back to the page. Every call of the page then has the access token of the user, which the page renews when it
+has less than 20 seconds left and every 10 seconds while the page is open, as the manager does. When the login has
+ended the user is sent to log in again. The login only works with the page on the manager's own host, behind
+OpenRemote's proxy, because Keycloak sends users back only to the addresses of that host; for development without the
+proxy the service runs with `REQUIRE_LOGIN=false`, and the page then does not log in.
 
 **The realm.** A report is about the assets of one realm of OpenRemote, which the page reads from its address. When the
 manager shows the service in its Services page, it opens `http://localhost:5000/manufacturer` for a super user and
-`http://localhost:5000/?realm=smartcity` for any other user, and the page then shows the data of that realm. An address
-without a realm shows the realm of the service's own service user. The page asks the service for the asset model first; if that fails it says so, with a button to try again.
+`http://localhost:5000/?realm=smartcity` for any other user, and the page then shows the data of that realm. The user
+logs in to the realm in `?realm=`, or to master, the realm of the super users, when the address has none. An address
+without a realm shows the realm that the user is logged in to. Behind OpenRemote's proxy the address has a path of its
+own (`https://localhost/services/report-studio/manufacturer`): the realm is the last segment of the path, and the page
+makes its calls to the service under that path (`js/data/service-client.js`). The page asks the service for the asset
+model first; if that fails it says so, with a button to try again.
 
 `?asOf=2026-10-04T12:00:00Z` fixes the moment the report is made for, which makes the pages repeatable (for example
 for screenshots). Otherwise it is the current time.
@@ -116,14 +134,14 @@ closed repository. The alternative is a builder of our own that is written witho
 
 | Part | In the prototype |
 |------|------------------|
-| Assets, attributes and values | The assets of the realm and their current values, from the service (`GET /assets`, `GET /assets/{id}`), in OpenRemote's format (`js/data/asset-service.js`) |
+| Assets, attributes and values | The assets of the realm and their current values, from the service (`GET /assets`, `GET /assets/{id}`), in OpenRemote's format (`js/data/asset-service.js`). The service reads them as the user, so they are the ones that the manager shows the user: a restricted user has only the assets that are linked to them |
 | Look of the realm | The primary colour and the logo that the realm has in the manager's configuration (`GET /branding`, `js/data/branding.js`), read when the page starts. The colour goes on the whole theme, as the manager does for a realm; the logo is on the cover. A realm that sets none looks like OpenRemote, in green and without a logo |
 | Asset types and attributes | The asset model of the manager (`GET /model/assetInfos`): the types with their icons and colours, and the attributes with their value types and units. It is read once, when the page starts (`js/data/asset-model.js`) |
 | Data points | The stored history of an attribute, from the service. The service gives every point of a range, so the downsampling of a line chart is done in the browser. The data points per interval (one value per hour, day, week or month, for the bar chart) are made by the manager, through the service; the days, weeks and months are those of the clock of the manager's time zone. The newest point at or before a time (the line that carries the latest value on) is looked for backwards from the end of the history |
 | Widgets | OpenRemote's, see above, with that data |
 | Time frames | Presets only: last 7, 30 and 90 days, last month and last quarter (the calendar month and quarter before the day the report is made) |
 | Instructions for the AI | "Generate text" first opens a dialog with two questions, which have to be answered: what the report shows, and what the AI should look out for. Below them are two switches, both on unless the author turns them off: "Add insights beyond the widgets" and "Compare with the previous period". The answers and the switches are kept with the saved report; a report saved before there were switches opens with both on. The dialog says which model the prompt goes to, and at which host. `js/model/prompt.js` makes the prompt, as the two messages that the model is sent: the fixed rules, and the data (the two answers, the report and the figures of every widget, each between markers) with the task after it. The page does the arithmetic, so that the model only words the figures: every figure is computed by `js/model/report.js` and `js/model/stats.js` from the stored data points that the widgets read. Without the switches the AI gets what each widget shows: a line chart the lowest and the highest value with their time and the last measurement, and the kinds of what else the data says that can be seen on its line (below); a bar chart its bars as the chart fetches them (`js/model/shown.js` chooses the interval as OpenRemote's bar chart does, a bar per day for a week; a line per method, such as daily averages; more than 60 bars by the highest, the lowest and the last), their average over the time frame, so that the AI need not work it out, and the kinds that can be seen on the bars (below); a KPI the current value and the change that its card shows; a gauge the current value, the coloured zone that its needle points into (or that it is beyond an end of the scale) and its scale with the zones; an image the current value. A current value that the attribute got more than an hour after the time of the figures ended is left out, and the prompt says so, as it would read as one of that time: the time frame of the report for a gauge or an image (as with last month), the period of the KPI, which ends at the report moment, for a KPI (as when the report is made for an earlier moment). The kinds of what else the data says: the biggest rise and drop between two measurements in a row, a moment from which the value stayed at another level (a level change, with the averages before and after it), the trend (first half against second half of the time frame, only when the value rises or falls without a level change; the trend of the time before only next to one), the whole days whose average stands out from a normal day (the range of the middle half of the days), with a note when such a day has few measurements (the model is asked to name such days by their dates), and the longest time without measurements and the longest time in which the value did not change, each when it is at least three times as long as on a normal day (the median of each day's longest; a time without measurements also three times the usual pause, and without four whole days only that), each only when there is enough data for it. A line chart shows the rises and drops, the level change, the trend and the value that stood still; a bar chart the level change and the trend, and with bars of daily averages the days that stand out. With "beyond the widgets" every attribute, whatever its widget, gets every figure that its widget does not show: the average, the lowest, the highest, the last measurement and every kind, for a gauge or an image over the time frame of the report, for a KPI over its period. With "previous period" every attribute gets the average, the lowest and the highest value of now and of the time just before, with the change of the average; the time before is as long, or the month or quarter before for "Last month" and "Last quarter". With both switches on, the time before gives only what changed notably, so that the comparison does not crowd out the rest: its average when the average moved by half a standard deviation or more, its lowest or highest when this time went that far beyond it, and its trend next to a trend; an attribute without data points now but with some before gets the figures of before. The rules of the prompt always say what the kinds of figures mean, as the charts show some of them without the switches. Days are those of the browser's time zone |
-| Generated text | Written by a language model, through the service (`POST /ai/text`, `js/data/ai-service.js`): the page sends the prompt, and the service adds the key, calls the model and checks the shape of the answer. Four kinds: an introduction and the key findings above the widgets, a description of each widget below them, and a conclusion at the end. Which model writes is a setting of the service (`GET /ai/status`); without one the toolbar has no "Generate text". When the text cannot be written (the model does not answer in time, refuses, or cannot be reached) a message says why, and the report is as it was, with the text that it had. The page does not check yet whether every number of the text is a figure of the report: the author does, in the review. Every prompt that is sent is written to the console of the browser (a collapsed group, "Prompt sent to the AI model ..."), so that it can be read |
+| Generated text | Written by a language model, through the service (`POST /ai/text`, `js/data/ai-service.js`): the page sends the prompt, and the service adds the key, calls the model and checks the shape of the answer. Four kinds: an introduction and the key findings above the widgets, a description of each widget below them, and a conclusion at the end. Which model writes is a setting of the service (`GET /ai/status`); without one the toolbar has no "Generate text", and neither has it for a user without the role `write:services`, who may not have text written (the page does not ask the status then). When the text cannot be written (the model does not answer in time, refuses, or cannot be reached) a message says why, and the report is as it was, with the text that it had. The page does not check yet whether every number of the text is a figure of the report: the author does, in the review. Every prompt that is sent is written to the console of the browser (a collapsed group, "Prompt sent to the AI model ..."), so that it can be read |
 | Review | Generated text starts as a draft. Each block is a card with badges for its state (Draft, Approved or Editing) and the buttons Approve, Edit and Remove below the text; a notice above the blocks counts what is left to approve and approves or discards all of it at once. A block that is being written shows a progress bar. A PDF only includes approved text. The "AI" badge marks drafts only: an approved block, the preview and the printed report do not show it, nor the badges and buttons |
 | PDF export | Export, PDF report has the service make the PDF and saves it as `report-name_2026-10-04.pdf`, see [below](#the-pdf-export). The report and its approved text are posted to `POST /export/pdf`; the file looks as the report does in Preview, with the real data, and has no widget cut by a page break |
 | CSV and PNG export | The buttons show progress and the name of the file, but create nothing |
@@ -156,8 +174,11 @@ paper, which is the same when the report is being edited and the sidebar takes r
 `exportFileName`, from the name of the report and the moment it is made for.
 
 The service has a headless browser open `render.html`, which is this page again without the toolbar and the sidebar;
-`js/render.js` starts it. Before the page starts, the browser sets `window.reportRenderRequest = { width, report }`: the
-request, and the width in pixels that the report has in Preview, which is also the width of its window. The page turns
+`js/render.js` starts it. Before the page starts, the browser sets `window.reportRenderRequest` to
+`{ width, report, token }`: the request, the width in pixels that the report has in Preview, which is also the width
+of its window, and the access token of the user, which the page sends with its calls to the service, as this page does
+(there is none when the service needs no login). The export asks for the PDF with a token that is valid for at least
+70 seconds, longer than the service may take to make it (`postForFile` in `js/data/service-client.js`). The page turns
 the request into the state of a report (`stateOfPdfRequest`), shows it as in Preview, and waits until the widgets have
 their data and are drawn: nothing was fetched or loading for 300 ms. Then it puts the report on the pages and sets
 `window.reportRenderResult = { scale }`, or `{ error }` when it cannot draw the report. The browser prints the page at
@@ -222,8 +243,18 @@ service has for the realm and opens a report from it, and Delete removes the sav
   the page. A report that the service does not have any more is as good as deleted; any other failure is a message, and
   the report stays. A report that was never saved has nothing to delete, so the button is disabled. It is done one at a
   time with saving and opening, like those.
-- Not there yet: saved reports of one author: the service does not know who the author is, so everyone in the realm has
-  the same ones, and anyone can delete a report for all the others.
+- A saved report has no author: it is shared by everyone in the realm, as OpenRemote decided, and anyone who may save
+  reports (the role `write:services`) can change or delete it for all the others. The menu lists only the reports whose
+  data the user may read in full; the service decides that (see "Who sees a report" in the
+  [service README](../report-service/README.md#saved-reports)).
+
+**Who may change the reports.** As Insights for a user without the role `write:insights`, a user without the role
+`write:services` only looks at the reports: the page knows it from the login (`logIn` in `js/data/login.js` gives
+whether the user has the role of the manager's client) and keeps the report in Preview (`setReadOnly` in
+`js/state.js`). The toolbar then has no Edit, Save, Delete, Schedule or Generate text, the name cannot be changed, the
+menu of the saved reports has no New report, and Ctrl+S does nothing; the time frame can still be chosen and the report
+exported as a PDF. What changes on the page then cannot be saved, so it is never warned about. The service refuses the
+changes of such a user too (`403`), whatever the page shows.
 
 ## Layout
 
@@ -236,12 +267,12 @@ service has for the realm and opens a report from it, and Delete removes the sav
   the report was when it was last saved) and the actions that change it, as pure functions.
 - `js/builder/` - the dashboard builder, see above. `js/ui/builder.js` connects it to the state: the builder elements
   get copies of the template, and their events change the state.
-- `js/data/` - what the page knows of OpenRemote: the realm of the address (`realm.js`), the calls to the report
-  service (`service-client.js`), the assets and data points that the widgets ask for (`asset-service.js`), the asset
-  model (`asset-model.js`), the colour and logo of the realm (`branding.js`), the saved reports (`saved-reports.js`),
-  the model that writes the text and the call that has it written (`ai-service.js`), the unit symbols, the time
-  windows, and the context of the report (its realm, moment and time frame) that the widgets read when they fetch
-  data.
+- `js/data/` - what the page knows of OpenRemote: the realm of the address (`realm.js`), the login (`login.js`), the
+  calls to the report service (`service-client.js`), the assets and data points that the widgets ask for
+  (`asset-service.js`), the asset model (`asset-model.js`), the colour and logo of the realm (`branding.js`), the saved
+  reports (`saved-reports.js`), the model that writes the text and the call that has it written (`ai-service.js`), the
+  unit symbols, the time windows, and the context of the report (its realm, moment and time frame) that the widgets
+  read when they fetch data.
 - `js/model/` - the report apart from the page: time frames, statistics, the figures of the widgets for the text
   (`report.js`), the questions and switches for the AI (`instructions.js`), the prompt they make (`prompt.js`),
   the schedule (`schedule.js`, which finds the dates of a repeat with `vendor/rrule.js`), formatting, the file names and
@@ -265,8 +296,8 @@ npm test
 Uses the built-in test runner of Node.js (developed with Node 24); there is nothing to install. The tests cover the
 state, the report model, the prompt and what becomes of its answer, the schedule, the request for a PDF, the placing
 of widgets on pages, the data layer (also the asset queries of the tree, the core that the components of OpenRemote
-ask, and the call that has the text written), the saved reports (saving, opening, a time frame that moves on, a report
-that is saved again, deleting one, changes that are not
+ask, and the call that has the text written), the login (with a fake of Keycloak's adapter), the saved reports
+(saving, opening, a time frame that moves on, a report that is saved again, deleting one, changes that are not
 saved), and the parts of the builder that need no browser: time windows, the
 keys, and the widget types with their default configs.
 The data layer is tested against a fake of the service (`test/helpers/service.js`) that has the asset model, the look of
@@ -284,8 +315,8 @@ service.
   not among them is marked in the review. Until then the author checks them.
 - The CSV and PNG buttons (`mockExport` in `js/ui/export.js`) become real exports; the charts are components of
   OpenRemote that keep their ECharts and Chart.js charts to themselves, so an image of one is a picture of the canvas.
-- The saved reports are a file for each report on the machine of the service. They are not tied to a user until the
-  service knows who the author is. A template is the same JSON as an Insights
+- The saved reports are a file for each report on the machine of the service. They are not tied to a user, although
+  the service knows who saves them now. A template is the same JSON as an Insights
   dashboard.
 - A schedule is stored by the service with its report already. A job in the service makes the report when it is due and
   mails it and the reminder to the report admin, which needs a mail server and a time zone for the schedule (the
