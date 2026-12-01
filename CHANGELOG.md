@@ -14,6 +14,14 @@ its lines under "Unreleased"; a release turns that into the section of its versi
   GitHub release.
 - A pull request template, Dependabot for the libraries, the base images and the actions, and CONTRIBUTING.md on how
   changes are made, checked and released.
+- US-29: a Docker image of Report Studio and a compose file that runs it in OpenRemote's stack, behind the stack's
+  proxy at `/services/report-studio`. The setting `SERVICE_URL` is the address the service registers with the manager,
+  and its path is the path the service is served under.
+
+### Changed
+
+- US-29: the page loads the logo of the realm through the service, because a browser cannot always reach the address
+  of the manager that the service uses.
 
 ## [0.1.0] - 2026-11-26
 
