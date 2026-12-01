@@ -168,6 +168,8 @@ test('the page says why it cannot log in: an address without a valid realm, or a
   console.error = () => {};
   Login.adapter = async () => ({
     init: async () => {
+      // keycloak-js rejects with a plain object such as this one, not with an Error
+      // eslint-disable-next-line no-throw-literal
       throw { error: 'access_denied' };
     },
   });

@@ -20,7 +20,6 @@ import { i18next } from '../../kit/i18n.js';
 import '../../kit/inputs.js';
 import { OrElement } from '../../kit/or-element.js';
 import { getAssetDescriptorIconTemplate } from '../../kit/or-icon.js';
-import '../../kit/or-icon.js';
 import { DefaultColor5, style } from '../style.js';
 
 /** Sent when the user clicks an action of an attribute. */

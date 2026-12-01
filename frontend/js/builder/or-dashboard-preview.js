@@ -16,7 +16,6 @@ import '../kit/i18n.js';
 import { OrElement } from '../kit/or-element.js';
 import '../kit/inputs.js';
 import { OrDashboardEngine } from './or-dashboard-engine.js';
-import './or-dashboard-widgetcontainer.js';
 import { OrDashboardWidgetContainer } from './or-dashboard-widgetcontainer.js';
 import { WidgetService } from './service/widget-service.js';
 import { style, DefaultColor4, DefaultColor5 } from './style.js';
@@ -194,7 +193,7 @@ export class OrDashboardPreview extends OrElement {
         }
       } else {
         // Checking whether the mainGrid is not destroyed and there are Items to deselect...
-        if (this.grid?.el != undefined && this.grid.getGridItems() != null) {
+        if (this.grid?.el != null && this.grid.getGridItems() != null) {
           this.deselectGridItems(this.grid.getGridItems());
         }
         this.dispatchEvent(new CustomEvent('deselected', { detail: changedProperties.get('selectedWidget') }));

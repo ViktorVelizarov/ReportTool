@@ -192,15 +192,6 @@ export const AssetService = {
       .map(({ timestamp, value }) => ({ x: timestamp, y: numeric(value) }))
       .filter(point => point.y !== undefined);
 
-    switch (query.type) {
-      case 'lttb':
-        return lttb(points, query.amountOfPoints ?? 100);
-      case 'interval': {
-        const intervalMs = intervalToMillis(query.interval);
-        return intervalMs ? aggregate(points, intervalMs, query.formula) : points;
-      }
-      default:
-        return points;
-    }
+    return query.type === 'lttb' ? lttb(points, query.amountOfPoints ?? 100) : points;
   },
 };

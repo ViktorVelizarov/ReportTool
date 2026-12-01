@@ -191,7 +191,7 @@ export const EN = {
   'dashboard.size.mobile': 'Mobile',
 
   // the texts of OpenRemote's scheduler (or-scheduler), which also writes the recurrence rules out in words (rrule.*)
-﻿  scheduleActivity: 'Schedule Activity',
+  scheduleActivity: 'Schedule Activity',
   planPeriod: 'Plan an occurrence',
   planRecurrence: 'Plan a repeating occurrence',
   activeFromTo: 'Active from {{start}} to {{end}}',
@@ -206,7 +206,6 @@ export const EN = {
   to: 'to',
   from: 'from',
   never: 'Never',
-  cancel: 'Cancel',
   monday: 'Monday',
   tuesday: 'Tuesday',
   wednesday: 'Wednesday',
