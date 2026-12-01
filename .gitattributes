@@ -1,4 +1,6 @@
-# Shell scripts and the Gradle wrapper run on Linux (in CI and in the Docker image), so every checkout gives them LF
-# line endings, also on Windows
-*.sh text eol=lf
-report-service/gradlew text eol=lf
+# Every text file has LF line endings in every checkout, also on Windows, as the .editorconfig and the format check
+# expect, and as the shell scripts and the Gradle wrapper need on Linux (in CI and in the Docker image). Windows batch
+# files keep CRLF, which cmd needs to read them reliably.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

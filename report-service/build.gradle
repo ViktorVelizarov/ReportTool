@@ -1,5 +1,6 @@
 plugins {
     id 'application'
+    id 'com.diffplug.spotless' version '8.10.1'
 }
 
 group = 'com.example'
@@ -39,6 +40,20 @@ processResources {
         include 'index.html', 'render.html', 'css/**', 'js/**', 'vendor/**'
         exclude '**/README.md'
         into 'static'
+    }
+}
+
+// The Java code is formatted as OpenRemote formats its own (spotless.gradle of openremote/openremote), with
+// google-java-format: `./gradlew spotlessApply` formats it, and CI fails when `./gradlew spotlessCheck` finds a change
+spotless {
+    java {
+        target 'src/*/java/**/*.java'
+        toggleOffOn()
+        googleJavaFormat()
+        removeUnusedImports()
+        formatAnnotations()
+        trimTrailingWhitespace()
+        endWithNewline()
     }
 }
 

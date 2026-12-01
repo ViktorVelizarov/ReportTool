@@ -1,0 +1,7 @@
+# What Prettier leaves as it is (it also skips everything that .gitignore names)
+
+# Libraries of the web page that are copied in as they are published (see frontend/vendor/README.md)
+frontend/vendor/
+
+# The lock file that npm writes
+package-lock.json

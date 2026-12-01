@@ -14,6 +14,8 @@ its lines under "Unreleased"; a release turns that into the section of its versi
   GitHub release.
 - A pull request template, Dependabot for the libraries, the base images and the actions, and CONTRIBUTING.md on how
   changes are made, checked and released.
+- A format check in CI: the code is formatted as OpenRemote formats its own, with google-java-format for the Java code
+  and Prettier and ESLint with OpenRemote's settings for the rest, and an `.editorconfig`.
 - US-29: a Docker image of Report Studio and a compose file that runs it in OpenRemote's stack, behind the stack's
   proxy at `/services/report-studio`. The setting `SERVICE_URL` is the address the service registers with the manager,
   and its path is the path the service is served under.

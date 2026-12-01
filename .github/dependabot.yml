@@ -16,6 +16,18 @@ updates:
     schedule:
       interval: weekly
 
+  # The tools of the format check. Their major versions follow the ones OpenRemote uses, so only minor and patch updates
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      format-tools:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

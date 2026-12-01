@@ -1,2 +1,5 @@
 # Secrets: the settings files with credentials, in any folder of the repository (their .env.example files are committed)
 .env
+
+# The tools of the format check (npm ci installs them)
+node_modules/

@@ -10,7 +10,7 @@ US-xx: <title of the story> (Trello: <link to the card>)
 
 ## How it was tested
 
-- [ ] CI is green: Service, Web page and Docker image
+- [ ] CI is green: Service, Web page, Format and Docker image
 - [ ] Tested by hand (what, and where):
 - [ ] The acceptance criteria are ticked on the Trello card
 

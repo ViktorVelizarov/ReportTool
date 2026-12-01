@@ -1,8 +1,8 @@
 # Continuous integration: every pull request and every change to master builds and tests the report service and the
-# web page, and builds the Docker image and starts it. A pull request into master can only be merged when the three
-# jobs pass (see CONTRIBUTING.md), and the release workflow runs this workflow before it publishes anything. As in
-# OpenRemote's own workflows, a branch is checked through its pull request (not on each push too, which would run
-# everything twice) and the actions are pinned to a commit, with the version as a comment.
+# web page, checks the format of the code, and builds the Docker image and starts it. A pull request into master can
+# only be merged when the four jobs pass (see CONTRIBUTING.md), and the release workflow runs this workflow before it
+# publishes anything. As in OpenRemote's own workflows, a branch is checked through its pull request (not on each push
+# too, which would run everything twice) and the actions are pinned to a commit, with the version as a comment.
 name: CI
 
 on:
@@ -95,6 +95,41 @@ jobs:
                END { print "### Web page tests"; print ""; print "| Tests | Failed | Skipped |"
                      print "|---|---|---|"; printf "| %d | %d | %d |\n", n["tests"], n["fail"], n["skipped"] }' \
             test-output.txt >> "$GITHUB_STEP_SUMMARY"
+
+  # The code style of OpenRemote's own code: google-java-format for the Java code (Spotless, as OpenRemote's "Backend
+  # Check Spotless"), Prettier and ESLint with OpenRemote's settings for the rest (as its "UI Check Spotless").
+  # `./gradlew spotlessApply` and `npm run format` make the changes that the check asks for.
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            report-service/*.gradle
+            report-service/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Java code (Spotless)
+        working-directory: report-service
+        run: ./gradlew --no-daemon --console=plain spotlessCheck
+
+      # Also when the Java code failed its check, so that one run shows everything that has to change
+      - name: Web page, Markdown and YAML (Prettier and ESLint)
+        if: success() || failure()
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
 
   image:
     name: Docker image
