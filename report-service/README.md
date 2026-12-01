@@ -39,6 +39,7 @@ take precedence. Copy [.env.example](.env.example) to `.env` (git-ignored) to ge
 | `OR_KEYCLOAK`       | `http://127.0.0.1:8081/auth` | Keycloak base URL including `/auth`                                                                |
 | `PORT`              | `5000`                       | Port this service listens on                                                                       |
 | `SERVICE_URL`       | `http://localhost:{PORT}`    | The address that the manager opens the interface at, see [Web interface](#web-interface)           |
+| `FRAME_ANCESTORS`   | the address of `OR_MANAGER`  | The addresses of the manager, separated by spaces, that may show the interface in a frame, see [Web interface](#web-interface) |
 | `REPORTS_DIR`       | `data/reports`               | The folder that the saved reports are kept in, see [Saved reports](#saved-reports)                 |
 | `OR_INSECURE_TLS`   | `false`                      | Skip TLS certificate verification, also in the browser of the PDF export. **Local testing only.**  |
 | `REQUIRE_LOGIN`     | `true`                       | `false` lets every call in without a login, see [Login](#login). **Local development only.**       |
@@ -216,6 +217,13 @@ host name and protocol, or browsers block it as mixed content, which is why Open
 its own (see [Run in Docker](#run-in-docker)). The path of `SERVICE_URL`, such as `/services/report-studio`, is then the
 path that the service is served under: a request under it is handled as if the path were not there, a request without
 it as it is (`BasePath`), and the interface makes its calls under the path that it was opened at.
+
+Only the manager may show the interface in a frame, as OpenRemote's guide for external services recommends: the files
+are served with `Content-Security-Policy: frame-ancestors 'self'` and the addresses of `FRAME_ANCESTORS`, which by
+default is the address of `OR_MANAGER`. Another website then cannot show the page of a user who is logged in inside its
+own, to make them click on it. Behind OpenRemote's proxy the manager has the service's own address (`'self'`); a
+manager at another address, which `OR_MANAGER` does not name, has to be set in `FRAME_ANCESTORS`, such as
+`https://manager.example.com`. The service sends no `X-Frame-Options`, which cannot allow another address.
 
 ## Live OpenRemote data
 

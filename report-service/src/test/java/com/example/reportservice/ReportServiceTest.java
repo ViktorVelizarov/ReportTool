@@ -40,7 +40,7 @@ class ReportServiceTest {
     }
 
     private static Config config(String serviceUrl, boolean globalService) {
-        return new Config("http://manager", "http://manager/auth", "master", "id", "secret", 5000, serviceUrl, false,
+        return new Config("http://manager", "http://manager/auth", "master", "id", "secret", 5000, serviceUrl, List.of(), false,
                 globalService, true, Path.of("reports"));
     }
 
@@ -80,8 +80,8 @@ class ReportServiceTest {
         try (FakeManager manager = new FakeManager()
                 .respond("POST /asset/query", FakeManager.ASSETS)
                 .respond("POST /asset/count", "2")) {
-            HttpServer server =
-                    ReportService.startServer(0, "/services/report-studio", manager.client(), reports, false, AS_ADMIN);
+            HttpServer server = ReportService.startServer(0, "/services/report-studio", List.of(), manager.client(),
+                    reports, false, AS_ADMIN);
             try {
                 int port = server.getAddress().getPort();
 
@@ -105,7 +105,7 @@ class ReportServiceTest {
                 .respond("POST /asset/query", FakeManager.ASSETS)
                 .respond("POST /asset/count", "2")
                 .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
-            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false, AS_ADMIN);
+            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false, AS_ADMIN);
             try {
                 int port = server.getAddress().getPort();
 
@@ -145,7 +145,7 @@ class ReportServiceTest {
     @Test
     void keepsTheSavedReportsInTheFolderItWasGiven(@TempDir Path reports) throws Exception {
         try (FakeManager manager = new FakeManager()) {
-            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false, AS_ADMIN);
+            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false, AS_ADMIN);
             try {
                 int port = server.getAddress().getPort();
                 String report = "{\"name\":\"Weekly\",\"periodId\":\"last7\",\"template\":{\"widgets\":[]}}";
@@ -176,7 +176,7 @@ class ReportServiceTest {
                      .respond("POST /asset/query", FakeManager.ASSETS)
                      .respond("POST /asset/count", "2")
                      .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
-            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false,
+            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false,
                     new AccessTokens(keycloak.url(), "master", HttpClient.newHttpClient()));
             try {
                 String login = "Bearer " + keycloak.token("master").signed();
@@ -209,7 +209,7 @@ class ReportServiceTest {
              FakeManager manager = new FakeManager()
                      .respond("POST /asset/query", FakeManager.ASSETS)
                      .respond("POST /asset/count", "2")) {
-            HttpServer server = ReportService.startServer(0, "", manager.client(), reports, false,
+            HttpServer server = ReportService.startServer(0, "", List.of(), manager.client(), reports, false,
                     new AccessTokens(keycloak.url(), "smartcity", HttpClient.newHttpClient()));
             try {
                 int port = server.getAddress().getPort();

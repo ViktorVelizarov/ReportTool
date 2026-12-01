@@ -26,6 +26,7 @@ import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,8 +54,8 @@ public final class ReportService {
         }
 
         ManagerClient manager = new ManagerClient(config);
-        HttpServer server = startServer(config.port(), config.basePath(), manager, config.reportsDir(),
-                config.insecureTls(), authenticator(config));
+        HttpServer server = startServer(config.port(), config.basePath(), config.frameAncestors(), manager,
+                config.reportsDir(), config.insecureTls(), authenticator(config));
         ServiceRegistration registration =
                 new ServiceRegistration(manager, describeService(config), config.globalService(), HEARTBEAT);
         registration.start();
@@ -99,12 +100,13 @@ public final class ReportService {
 
     /**
      * Starts the server for the data endpoints, the saved reports, the PDF export, the login of the web interface and,
-     * for every other path, the web interface, all of them also under {@code basePath} (see {@link BasePath}). The
-     * endpoints let in the requests that {@code logins} lets in. The reports are kept in {@code reportsDir}. The PDFs
-     * are made by Playwright's Chromium when it is installed.
+     * for every other path, the web interface, all of them also under {@code basePath} (see {@link BasePath}), which
+     * the pages of {@code frameAncestors} may show in a frame. The endpoints let in the requests that {@code logins}
+     * lets in. The reports are kept in {@code reportsDir}. The PDFs are made by Playwright's Chromium when it is
+     * installed.
      */
-    static HttpServer startServer(int port, String basePath, ManagerClient manager, Path reportsDir,
-            boolean insecureTls, Authenticator logins) throws IOException {
+    static HttpServer startServer(int port, String basePath, List<String> frameAncestors, ManagerClient manager,
+            Path reportsDir, boolean insecureTls, Authenticator logins) throws IOException {
         ReportEndpoints reports = new ReportEndpoints(reportsDir, Clock.systemUTC());
         HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
         // the browser opens the web interface at this address, which is why the port is known only now
@@ -113,7 +115,7 @@ public final class ReportService {
                 ? new ChromiumPdfRenderer(address, insecureTls)
                 : PdfEndpoints.UNAVAILABLE;
 
-        Router router = new Router(new StaticHandler(), logins);
+        Router router = new Router(new StaticHandler(frameAncestors), logins);
         new AssetEndpoints(manager).register(router);
         new BrandingEndpoints(manager).register(router);
         new DatapointEndpoints(manager).register(router);

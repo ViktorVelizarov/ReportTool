@@ -45,6 +45,7 @@ class ConfigTest {
         assertEquals(5000, config.port());
         assertEquals("http://localhost:5000", config.serviceUrl());
         assertEquals("", config.basePath());
+        assertEquals(List.of("http://127.0.0.1:8080"), config.frameAncestors(), "the manager may show the page");
         assertFalse(config.insecureTls());
         assertFalse(config.globalService());
         assertTrue(config.requireLogin());
@@ -85,6 +86,31 @@ class ConfigTest {
                     "OR_CLIENT_ID", "id", "OR_CLIENT_SECRET", "secret", "SERVICE_URL", address)::get), address);
 
             assertTrue(e.getMessage().contains("SERVICE_URL"), address);
+        }
+    }
+
+    @Test
+    void letsThePagesOfTheManagerShowTheInterfaceInAFrame() {
+        Config byDefault = Config.from(Map.of("OR_CLIENT_ID", "id", "OR_CLIENT_SECRET", "secret",
+                "OR_MANAGER", "https://localhost/")::get);
+        Config named = Config.from(Map.of("OR_CLIENT_ID", "id", "OR_CLIENT_SECRET", "secret",
+                "FRAME_ANCESTORS", " https://manager.example.com/manager  http://localhost:8080 ")::get);
+        Config none = Config.from(Map.of("OR_CLIENT_ID", "id", "OR_CLIENT_SECRET", "secret",
+                "FRAME_ANCESTORS", "")::get);
+
+        assertEquals(List.of("https://localhost"), byDefault.frameAncestors(), "the address of the manager");
+        assertEquals(List.of("https://manager.example.com", "http://localhost:8080"), named.frameAncestors());
+        assertEquals(List.of(), none.frameAncestors(), "only the service's own address");
+    }
+
+    @Test
+    void refusesAFrameAncestorThatIsNotAWebAddress() {
+        for (String value : List.of("*", "'none'", "manager.example.com", "https://user@manager.example.com",
+                "https://manager.example.com/?a=b", "javascript:alert(1)")) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Config.from(Map.of(
+                    "OR_CLIENT_ID", "id", "OR_CLIENT_SECRET", "secret", "FRAME_ANCESTORS", value)::get), value);
+
+            assertTrue(e.getMessage().contains("FRAME_ANCESTORS"), value);
         }
     }
 
