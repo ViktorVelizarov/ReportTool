@@ -5,11 +5,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html } from 'lit';
-import '../../kit/inputs.js';
-import '../panels/assettypes-panel.js';
-import { AssetWidgetSettings } from '../util/or-asset-widget.js';
-import '../util/settings-panel.js';
+import { css, html } from "lit";
+import "../../kit/inputs.js";
+import "../panels/assettypes-panel.js";
+import { AssetWidgetSettings } from "../util/or-asset-widget.js";
+import "../util/settings-panel.js";
 
 const styling = css`
   .customMwcInputContainer {
@@ -34,12 +34,17 @@ export class TableSettings extends AssetWidgetSettings {
         <!-- Asset type, assets, and attribute picker -->
         <settings-panel displayName="attributes" expanded>
           <div style="padding-bottom: 12px;">
-            <assettypes-panel .assetType=${config.assetType} .config=${ASSET_TYPES_CONFIG} .assetIds=${config.assetIds}
-              .attributeNames=${config.attributeNames} .allOfType=${config.allOfType}
-              @assettype-select=${event => this.onAssetTypeSelect(event)}
-              @alloftype-switch=${event => this.onAssetAllOfTypeSwitch(event)}
-              @assetids-select=${event => this.onAssetIdsSelect(event)}
-              @attributenames-select=${event => this.onAttributesSelect(event)}></assettypes-panel>
+            <assettypes-panel
+              .assetType=${config.assetType}
+              .config=${ASSET_TYPES_CONFIG}
+              .assetIds=${config.assetIds}
+              .attributeNames=${config.attributeNames}
+              .allOfType=${config.allOfType}
+              @assettype-select=${(event) => this.onAssetTypeSelect(event)}
+              @alloftype-switch=${(event) => this.onAssetAllOfTypeSwitch(event)}
+              @assetids-select=${(event) => this.onAssetIdsSelect(event)}
+              @attributenames-select=${(event) => this.onAttributesSelect(event)}
+            ></assettypes-panel>
           </div>
         </settings-panel>
 
@@ -48,8 +53,11 @@ export class TableSettings extends AssetWidgetSettings {
           <div style="padding-bottom: 12px;">
             <div class="customMwcInputContainer">
               <span style="min-width: 180px"><or-translate value="dashboard.numberOfRows"></or-translate></span>
-              <or-vaadin-select .items=${['10', '25', '100'].map(item => ({ value: item, label: item }))}
-                .value=${String(config.tableSize)} @change=${event => this.onTableSizeSelect(event)}></or-vaadin-select>
+              <or-vaadin-select
+                .items=${["10", "25", "100"].map((item) => ({ value: item, label: item }))}
+                .value=${String(config.tableSize)}
+                @change=${(event) => this.onTableSizeSelect(event)}
+              ></or-vaadin-select>
             </div>
           </div>
         </settings-panel>
@@ -87,4 +95,4 @@ export class TableSettings extends AssetWidgetSettings {
   }
 }
 
-customElements.define('table-settings', TableSettings);
+customElements.define("table-settings", TableSettings);

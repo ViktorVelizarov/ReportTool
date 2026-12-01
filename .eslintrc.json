@@ -1,0 +1,24 @@
+{
+  // OpenRemote's rules for its own web code (ui/.eslintrc.json of openremote/openremote), without the TypeScript ones,
+  // because the web page of Report Studio is JavaScript
+  "root": true,
+  "parserOptions": {
+    "ecmaVersion": "latest",
+    "sourceType": "module"
+  },
+  "extends": ["eslint:recommended", "standard", "plugin:wc/recommended", "plugin:lit/recommended", "prettier"],
+  "env": {
+    "browser": true,
+    "es2022": true
+  },
+  "ignorePatterns": ["node_modules", "frontend/vendor"],
+  "overrides": [
+    {
+      // The tests run in Node.js
+      "files": ["frontend/test/**/*.js"],
+      "env": {
+        "node": true
+      }
+    }
+  ]
+}

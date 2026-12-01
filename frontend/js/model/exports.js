@@ -4,23 +4,23 @@
  * the report.
  */
 
-import { initialState } from '../state.js';
-import { PERIODS } from './periods.js';
+import { initialState } from "../state.js";
+import { PERIODS } from "./periods.js";
 
 function slugify(text) {
   return text
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 /** "weekly-grid-report_2026-10-04.pdf", or with a suffix: "weekly-grid-report_2026-10-04_charts.zip". */
-export function exportFileName(reportName, asOf, extension, suffix = '') {
+export function exportFileName(reportName, asOf, extension, suffix = "") {
   const date = new Date(asOf).toISOString().slice(0, 10);
-  const parts = [slugify(reportName) || 'report', date, suffix].filter(Boolean);
-  return `${parts.join('_')}.${extension}`;
+  const parts = [slugify(reportName) || "report", date, suffix].filter(Boolean);
+  return `${parts.join("_")}.${extension}`;
 }
 
 /**
@@ -30,26 +30,31 @@ export function exportFileName(reportName, asOf, extension, suffix = '') {
  * nobody has read never leaves the page.
  */
 export function pdfRequest(state, realm, width) {
-  const blocks = state.ai?.status === 'ready' ? Object.entries(state.ai.blocks) : [];
-  const text = Object.fromEntries(blocks.filter(([, block]) => block.state === 'approved')
-    .map(([id, block]) => [id, block.text]));
+  const blocks = state.ai?.status === "ready" ? Object.entries(state.ai.blocks) : [];
+  const text = Object.fromEntries(
+    blocks.filter(([, block]) => block.state === "approved").map(([id, block]) => [id, block.text])
+  );
   return { realm, width, name: state.name, periodId: state.periodId, asOf: state.asOf, template: state.template, text };
 }
 
 /** The state of the page that makes the PDF: the report of the request, as in Preview. Throws without a valid one. */
 export function stateOfPdfRequest(request) {
-  if (!Array.isArray(request?.template?.widgets) || !PERIODS.some(period => period.id === request.periodId)
-    || !Number.isFinite(request.asOf)) {
-    throw new Error('The request holds no valid report');
+  if (
+    !Array.isArray(request?.template?.widgets) ||
+    !PERIODS.some((period) => period.id === request.periodId) ||
+    !Number.isFinite(request.asOf)
+  ) {
+    throw new Error("The request holds no valid report");
   }
-  const blocks = Object.fromEntries(Object.entries(request.text ?? {})
-    .map(([id, text]) => [id, { text, state: 'approved' }]));
+  const blocks = Object.fromEntries(
+    Object.entries(request.text ?? {}).map(([id, text]) => [id, { text, state: "approved" }])
+  );
   return {
     ...initialState(request.asOf),
-    name: String(request.name ?? ''),
+    name: String(request.name ?? ""),
     periodId: request.periodId,
     template: request.template,
-    ai: Object.keys(blocks).length > 0 ? { status: 'ready', blocks } : null,
+    ai: Object.keys(blocks).length > 0 ? { status: "ready", blocks } : null,
     editMode: false,
   };
 }

@@ -9,8 +9,8 @@ const REALM = /^[A-Za-z0-9_-]+$/;
 
 /** The realm that the address names, or undefined when it names none: the service then reads its own realm. */
 export function realmOf({ pathname, search }) {
-  const named = new URLSearchParams(search).get('realm');
+  const named = new URLSearchParams(search).get("realm");
   if (named) return REALM.test(named) ? named : undefined;
-  const segment = pathname.slice(pathname.lastIndexOf('/') + 1);
+  const segment = pathname.slice(pathname.lastIndexOf("/") + 1);
   return REALM.test(segment) ? segment : undefined;
 }

@@ -10,21 +10,21 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { html, when } from 'lit';
-import '../../../vendor/or-mwc.js';
-import { getDefaultTimePrefixOptions, getDefaultTimeWindowOptions } from '../../data/time-window.js';
-import '../../kit/inputs.js';
-import { ChartSettings } from '../settings/chart-settings.js';
-import { WIDGET_SPECS } from '../service/widget-specs.js';
-import { OrAssetWidget } from '../util/or-asset-widget.js';
-import { reportChart } from '../util/report-chart.js';
-import { followedTimeframe, splitPresetKey } from '../util/widget-time.js';
+import { html, when } from "lit";
+import "../../../vendor/or-mwc.js";
+import { getDefaultTimePrefixOptions, getDefaultTimeWindowOptions } from "../../data/time-window.js";
+import "../../kit/inputs.js";
+import { ChartSettings } from "../settings/chart-settings.js";
+import { WIDGET_SPECS } from "../service/widget-specs.js";
+import { OrAssetWidget } from "../util/or-asset-widget.js";
+import { reportChart } from "../util/report-chart.js";
+import { followedTimeframe, splitPresetKey } from "../util/widget-time.js";
 
 const sameTimeframe = (a, b) =>
   a === b || (a && b && a[0].getTime() === b[0].getTime() && a[1].getTime() === b[1].getTime());
 
 // vendor/or-mwc.js registers <or-chart> but does not export its class
-customElements.define('report-chart', reportChart(customElements.get('or-chart'), { mark: 'line', sorted: true }));
+customElements.define("report-chart", reportChart(customElements.get("or-chart"), { mark: "line", sorted: true }));
 
 export class ChartWidget extends OrAssetWidget {
   static properties = {
@@ -34,8 +34,8 @@ export class ChartWidget extends OrAssetWidget {
 
   static manifest = {
     ...WIDGET_SPECS.linechart,
-    getContentHtml: config => new ChartWidget(config),
-    getSettingsHtml: config => new ChartSettings(config),
+    getContentHtml: (config) => new ChartWidget(config),
+    getSettingsHtml: (config) => new ChartSettings(config),
   };
 
   constructor(config) {
@@ -63,19 +63,19 @@ export class ChartWidget extends OrAssetWidget {
     // Add datapointQuery if not set yet (due to migration)
     if (!this.widgetConfig.datapointQuery) {
       this.widgetConfig.datapointQuery = this.getDefaultQuery();
-      if (!changedProps.has('widgetConfig')) {
-        changedProps.set('widgetConfig', this.widgetConfig);
+      if (!changedProps.has("widgetConfig")) {
+        changedProps.set("widgetConfig", this.widgetConfig);
       }
     }
 
-    if (changedProps.has('widgetConfig') && this.widgetConfig) {
+    if (changedProps.has("widgetConfig") && this.widgetConfig) {
       this.datapointQuery = this.widgetConfig.datapointQuery;
 
       const { attributeRefs } = this.widgetConfig;
       if (attributeRefs.length === 0) {
-        this._error = 'noAttributesConnected';
+        this._error = "noAttributesConnected";
       } else {
-        const missingAssets = attributeRefs?.filter(attrRef => !this.isAttributeRefLoaded(attrRef));
+        const missingAssets = attributeRefs?.filter((attrRef) => !this.isAttributeRefLoaded(attrRef));
         if (missingAssets.length > 0) {
           this.loadAssets(attributeRefs);
         }
@@ -87,22 +87,22 @@ export class ChartWidget extends OrAssetWidget {
 
   loadAssets(attributeRefs) {
     if (attributeRefs.length === 0) {
-      this._error = 'noAttributesConnected';
+      this._error = "noAttributesConnected";
       return;
     }
     this._loading = true;
     this._error = undefined;
     this.fetchAssets(attributeRefs)
-      .then(assets => {
+      .then((assets) => {
         this.loadedAssets = assets;
-        this.assetAttributes = attributeRefs?.map(attrRef => {
-          const assetIndex = assets.findIndex(asset => asset.id === attrRef.id);
+        this.assetAttributes = attributeRefs?.map((attrRef) => {
+          const assetIndex = assets.findIndex((asset) => asset.id === attrRef.id);
           const foundAsset = assetIndex >= 0 ? assets[assetIndex] : undefined;
           const attribute = foundAsset?.attributes?.[attrRef.name];
           return attribute ? [assetIndex, attribute] : [-1, { name: attrRef.name }];
         });
       })
-      .catch(error => {
+      .catch((error) => {
         this._error = error.message;
       })
       .finally(() => {
@@ -122,52 +122,58 @@ export class ChartWidget extends OrAssetWidget {
       ${when(
         this._loading,
         () => html`<or-loading-indicator></or-loading-indicator>`,
-        () => when(
-          this._error,
-          () => html`
-            <div style="height: 100%; display: flex; justify-content: center; align-items: center; text-align: center;">
-              <span><or-translate .value=${this._error}></or-translate></span>
-            </div>
-          `,
-          () => {
-            const timePrefixList = getDefaultTimePrefixOptions();
-            const timeWindowList = getDefaultTimeWindowOptions();
-            const { prefix: timePrefix, windowKey: timeWindow } =
-              splitPresetKey(this.widgetConfig?.defaultTimePresetKey, timePrefixList, timeWindowList);
-            return html`
-              <report-chart
-                .assets=${this.loadedAssets}
-                .assetAttributes=${this.assetAttributes}
-                .attributeColors=${this.widgetConfig?.attributeColors}
-                ?stacked=${this.widgetConfig?.stacked}
-                .attributeConfig=${this.widgetConfig?.attributeConfig != null ? this.widgetConfig.attributeConfig : {}}
-                .showReportLegend=${this.widgetConfig?.showLegend != null ? this.widgetConfig?.showLegend : true}
-                .showZoomBar=${this.widgetConfig?.showZoomBar != null ? this.widgetConfig?.showZoomBar : true}
-                .attributeControls=${false}
-                .timePrefixOptions=${timePrefixList}
-                .timeWindowOptions=${timeWindowList}
-                .timePrefixKey=${timePrefix}
-                .timeWindowKey=${timeWindow}
-                .timeframe=${this.timeframe()}
-                .datapointQuery=${this.datapointQuery}
-                .chartOptions=${this.widgetConfig?.chartOptions}
-                style="height: 100%"
-              ></report-chart>
-            `;
-          },
-        ),
+        () =>
+          when(
+            this._error,
+            () => html`
+              <div
+                style="height: 100%; display: flex; justify-content: center; align-items: center; text-align: center;"
+              >
+                <span><or-translate .value=${this._error}></or-translate></span>
+              </div>
+            `,
+            () => {
+              const timePrefixList = getDefaultTimePrefixOptions();
+              const timeWindowList = getDefaultTimeWindowOptions();
+              const { prefix: timePrefix, windowKey: timeWindow } = splitPresetKey(
+                this.widgetConfig?.defaultTimePresetKey,
+                timePrefixList,
+                timeWindowList
+              );
+              return html`
+                <report-chart
+                  .assets=${this.loadedAssets}
+                  .assetAttributes=${this.assetAttributes}
+                  .attributeColors=${this.widgetConfig?.attributeColors}
+                  ?stacked=${this.widgetConfig?.stacked}
+                  .attributeConfig=${this.widgetConfig?.attributeConfig != null ? this.widgetConfig.attributeConfig : {}}
+                  .showReportLegend=${this.widgetConfig?.showLegend != null ? this.widgetConfig?.showLegend : true}
+                  .showZoomBar=${this.widgetConfig?.showZoomBar != null ? this.widgetConfig?.showZoomBar : true}
+                  .attributeControls=${false}
+                  .timePrefixOptions=${timePrefixList}
+                  .timeWindowOptions=${timeWindowList}
+                  .timePrefixKey=${timePrefix}
+                  .timeWindowKey=${timeWindow}
+                  .timeframe=${this.timeframe()}
+                  .datapointQuery=${this.datapointQuery}
+                  .chartOptions=${this.widgetConfig?.chartOptions}
+                  style="height: 100%"
+                ></report-chart>
+              `;
+            }
+          )
       )}
     `;
   }
 
   getDefaultQuery() {
-    const minutes = shift => {
+    const minutes = (shift) => {
       const date = new Date();
       date.setMinutes(shift);
       return date.getTime();
     };
-    return { type: 'lttb', fromTimestamp: minutes(-60), toTimestamp: minutes(60) };
+    return { type: "lttb", fromTimestamp: minutes(-60), toTimestamp: minutes(60) };
   }
 }
 
-customElements.define('chart-widget', ChartWidget);
+customElements.define("chart-widget", ChartWidget);

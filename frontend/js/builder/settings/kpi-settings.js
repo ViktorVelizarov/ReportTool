@@ -9,18 +9,18 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { html } from 'lit';
-import { NUMERIC_VALUE_TYPES } from '../../data/asset-model.js';
-import { i18next } from '../../kit/i18n.js';
-import '../../kit/inputs.js';
-import { AssetWidgetSettings } from '../util/or-asset-widget.js';
-import '../panels/attributes-panel.js';
-import '../util/settings-panel.js';
+import { html } from "lit";
+import { NUMERIC_VALUE_TYPES } from "../../data/asset-model.js";
+import { i18next } from "../../kit/i18n.js";
+import "../../kit/inputs.js";
+import { AssetWidgetSettings } from "../util/or-asset-widget.js";
+import "../panels/attributes-panel.js";
+import "../util/settings-panel.js";
 
-const attributeFilter = attribute => NUMERIC_VALUE_TYPES.includes(attribute.type);
+const attributeFilter = (attribute) => NUMERIC_VALUE_TYPES.includes(attribute.type);
 
 /** The periods that a KPI can show. */
-const KPI_PERIODS = ['year', 'month', 'week', 'day', 'hour'];
+const KPI_PERIODS = ["year", "month", "week", "day", "hour"];
 
 export class KpiSettings extends AssetWidgetSettings {
   render() {
@@ -28,18 +28,22 @@ export class KpiSettings extends AssetWidgetSettings {
       <div>
         <!-- Attribute selector -->
         <settings-panel displayName="attributes" expanded>
-          <attributes-panel .attributeRefs=${this.widgetConfig.attributeRefs} .attributeFilter=${attributeFilter}
+          <attributes-panel
+            .attributeRefs=${this.widgetConfig.attributeRefs}
+            .attributeFilter=${attributeFilter}
             style="padding-bottom: 12px;"
-            @attribute-select=${event => this.onAttributesSelect(event)}></attributes-panel>
+            @attribute-select=${(event) => this.onAttributesSelect(event)}
+          ></attributes-panel>
         </settings-panel>
 
         <!-- Display settings -->
         <settings-panel displayName="display" expanded>
           <div style="display: flex; flex-direction: column; gap: 8px;">
             <or-vaadin-select
-              .items=${KPI_PERIODS.map(item => ({ value: item, label: i18next.t(item) }))}
+              .items=${KPI_PERIODS.map((item) => ({ value: item, label: i18next.t(item) }))}
               .value=${this.widgetConfig.period}
-              @change=${event => this.onTimeframeSelect(event)}>
+              @change=${(event) => this.onTimeframeSelect(event)}
+            >
               <or-translate slot="label" value="timeframe"></or-translate>
             </or-vaadin-select>
           </div>
@@ -48,13 +52,17 @@ export class KpiSettings extends AssetWidgetSettings {
         <settings-panel displayName="values" expanded>
           <div style="display: flex; flex-direction: column; gap: 8px;">
             <or-vaadin-select
-              .items=${['absolute', 'percentage'].map(item => ({ value: item, label: i18next.t(item) }))}
+              .items=${["absolute", "percentage"].map((item) => ({ value: item, label: i18next.t(item) }))}
               .value=${this.widgetConfig.deltaFormat}
-              @change=${event => this.onDeltaFormatSelect(event)}>
+              @change=${(event) => this.onDeltaFormatSelect(event)}
+            >
               <or-translate slot="label" value="dashboard.showValueAs"></or-translate>
             </or-vaadin-select>
-            <or-vaadin-number-field .value=${String(this.widgetConfig.decimals)} min="0"
-              @change=${event => this.onDecimalsChange(event)}>
+            <or-vaadin-number-field
+              .value=${String(this.widgetConfig.decimals)}
+              min="0"
+              @change=${(event) => this.onDecimalsChange(event)}
+            >
               <or-translate slot="label" value="decimals"></or-translate>
             </or-vaadin-number-field>
           </div>
@@ -68,7 +76,7 @@ export class KpiSettings extends AssetWidgetSettings {
     this.widgetConfig.attributeRefs = event.detail.attributeRefs;
     if (event.detail.attributeRefs.length === 1) {
       const attributeRef = event.detail.attributeRefs[0];
-      const asset = event.detail.assets.find(item => item.id === attributeRef.id);
+      const asset = event.detail.assets.find((item) => item.id === attributeRef.id);
       this.setDisplayName(asset ? `${asset.name} - ${attributeRef.name}` : `${attributeRef.name}`);
     }
     this.notifyConfigUpdate();
@@ -93,4 +101,4 @@ export class KpiSettings extends AssetWidgetSettings {
   }
 }
 
-customElements.define('kpi-settings', KpiSettings);
+customElements.define("kpi-settings", KpiSettings);

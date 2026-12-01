@@ -10,16 +10,16 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html, unsafeCSS, when } from 'lit';
-import { i18next } from '../kit/i18n.js';
-import '../kit/inputs.js';
-import { OrElement } from '../kit/or-element.js';
-import '../kit/or-icon.js';
-import '../../vendor/or-mwc.js';
-import './or-dashboard-boardsettings.js';
-import './or-dashboard-browser.js';
-import './or-dashboard-widgetsettings.js';
-import { style, DefaultColor5 } from './style.js';
+import { css, html, unsafeCSS, when } from "lit";
+import { i18next } from "../kit/i18n.js";
+import "../kit/inputs.js";
+import { OrElement } from "../kit/or-element.js";
+import "../kit/or-icon.js";
+import "../../vendor/or-mwc.js";
+import "./or-dashboard-boardsettings.js";
+import "./or-dashboard-browser.js";
+import "./or-dashboard-widgetsettings.js";
+import { style, DefaultColor5 } from "./style.js";
 
 const styling = css`
   :host {
@@ -66,50 +66,66 @@ export class OrDashboardSidebar extends OrElement {
   }
 
   get tabItems() {
-    return [{ name: i18next.t('dashboard.widgets') }, { name: i18next.t('settings') }];
+    return [{ name: i18next.t("dashboard.widgets") }, { name: i18next.t("settings") }];
   }
 
   render() {
     return html`
-      ${when(this.selectedWidget, () => html`
-        <div class="settings-container">
-          <div id="menu-header">
-            <div id="title-container">
-              <span id="title" title=${this.selectedWidget.displayName}>${this.selectedWidget.displayName}</span>
+      ${when(
+        this.selectedWidget,
+        () =>
+          html` <div class="settings-container">
+            <div id="menu-header">
+              <div id="title-container">
+                <span id="title" title=${this.selectedWidget.displayName}>${this.selectedWidget.displayName}</span>
+              </div>
+              <div id="sidebar-widget-headeractions">
+                <or-vaadin-button
+                  theme="icon"
+                  title=${i18next.t("delete")}
+                  @click=${() => this.dispatchEvent(new CustomEvent("delete-widget", { detail: this.selectedWidget }))}
+                >
+                  <or-icon icon="delete"></or-icon>
+                </or-vaadin-button>
+                <or-vaadin-button
+                  theme="icon"
+                  title=${i18next.t("deselect")}
+                  @click=${() => this.dispatchEvent(new CustomEvent("deselect"))}
+                >
+                  <or-icon icon="close"></or-icon>
+                </or-vaadin-button>
+              </div>
             </div>
-            <div id="sidebar-widget-headeractions">
-              <or-vaadin-button theme="icon" title=${i18next.t('delete')}
-                @click=${() => this.dispatchEvent(new CustomEvent('delete-widget', { detail: this.selectedWidget }))}>
-                <or-icon icon="delete"></or-icon>
-              </or-vaadin-button>
-              <or-vaadin-button theme="icon" title=${i18next.t('deselect')}
-                @click=${() => this.dispatchEvent(new CustomEvent('deselect'))}>
-                <or-icon icon="close"></or-icon>
-              </or-vaadin-button>
+            <div style="flex: 1;">
+              <or-dashboard-widgetsettings
+                .selectedWidget=${this.selectedWidget}
+                @update=${(event) =>
+                  this.dispatchEvent(new CustomEvent("widget-update", { detail: event.detail.changes.get("widget") }))}
+              ></or-dashboard-widgetsettings>
             </div>
-          </div>
-          <div style="flex: 1;">
-            <or-dashboard-widgetsettings
-              .selectedWidget=${this.selectedWidget}
-              @update=${event => this.dispatchEvent(
-                new CustomEvent('widget-update', { detail: event.detail.changes.get('widget') }))}
-            ></or-dashboard-widgetsettings>
-          </div>
-        </div>`)}
+          </div>`
+      )}
 
       <!-- Hidden, not removed, while a widget is selected: the grid of the browser keeps its state -->
-      <div class="settings-container" style=${this.selectedWidget ? 'display: none;' : ''}>
+      <div class="settings-container" style=${this.selectedWidget ? "display: none;" : ""}>
         <div style="border-bottom: 1px solid ${unsafeCSS(DefaultColor5)};">
-          <or-mwc-tabs .items=${this.tabItems}
-            @activated=${event => { this.sidebarMenuIndex = event.detail.index; }}></or-mwc-tabs>
+          <or-mwc-tabs
+            .items=${this.tabItems}
+            @activated=${(event) => {
+              this.sidebarMenuIndex = event.detail.index;
+            }}
+          ></or-mwc-tabs>
         </div>
         <div style="flex: 1;">
-          <or-dashboard-browser id="browser" style=${this.sidebarMenuIndex !== 0 ? 'display: none;' : ''}>
+          <or-dashboard-browser id="browser" style=${this.sidebarMenuIndex !== 0 ? "display: none;" : ""}>
           </or-dashboard-browser>
-          <or-dashboard-boardsettings style=${this.sidebarMenuIndex !== 1 ? 'display: none;' : ''}
+          <or-dashboard-boardsettings
+            style=${this.sidebarMenuIndex !== 1 ? "display: none;" : ""}
             .template=${this.template}
-            @update=${event => this.dispatchEvent(
-              new CustomEvent('board-update', { detail: { template: this.template, force: event.detail.force } }))}
+            @update=${(event) =>
+              this.dispatchEvent(
+                new CustomEvent("board-update", { detail: { template: this.template, force: event.detail.force } })
+              )}
           ></or-dashboard-boardsettings>
         </div>
       </div>
@@ -117,4 +133,4 @@ export class OrDashboardSidebar extends OrElement {
   }
 }
 
-customElements.define('or-dashboard-sidebar', OrDashboardSidebar);
+customElements.define("or-dashboard-sidebar", OrDashboardSidebar);

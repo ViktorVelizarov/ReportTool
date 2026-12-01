@@ -10,29 +10,32 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html, when } from 'lit';
-import '../../../vendor/or-mwc.js';
-import manager from '../../kit/core.js';
-import '../../kit/inputs.js';
-import { isAxiosError } from '../../kit/rest.js';
-import { KpiSettings } from '../settings/kpi-settings.js';
-import { WIDGET_SPECS } from '../service/widget-specs.js';
-import { OrAssetWidget } from '../util/or-asset-widget.js';
-import { configRange } from '../util/widget-time.js';
+import { css, html, when } from "lit";
+import "../../../vendor/or-mwc.js";
+import manager from "../../kit/core.js";
+import "../../kit/inputs.js";
+import { isAxiosError } from "../../kit/rest.js";
+import { KpiSettings } from "../settings/kpi-settings.js";
+import { WIDGET_SPECS } from "../service/widget-specs.js";
+import { OrAssetWidget } from "../util/or-asset-widget.js";
+import { configRange } from "../util/widget-time.js";
 
 // vendor/or-mwc.js registers <or-attribute-card> but does not export its class
-const OrAttributeCard = customElements.get('or-attribute-card');
+const OrAttributeCard = customElements.get("or-attribute-card");
 
 /**
  * OpenRemote's KPI card without its period menu (the "Day" button): in a report the period is a setting of the widget.
  * The card draws the menu always, greyed when its controls are off.
  */
 class ReportAttributeCard extends OrAttributeCard {
-  static styles = [...OrAttributeCard.styles, css`
-    .period-selector-wrapper {
-      display: none;
-    }
-  `];
+  static styles = [
+    ...OrAttributeCard.styles,
+    css`
+      .period-selector-wrapper {
+        display: none;
+      }
+    `,
+  ];
 
   /**
    * OpenRemote's loadData of or-attribute-card 1.32.2, with one change: the card shows the period before the moment of
@@ -41,53 +44,69 @@ class ReportAttributeCard extends OrAttributeCard {
    * ?asOf=, or a page that has been open for a while. The current value is still the attribute's value now.
    */
   async loadData() {
-    if (this.data || !this.assetAttributes || !this.assets || this.assets.length === 0
-      || this.assetAttributes.length === 0 || !this.period) {
+    if (
+      this.data ||
+      !this.assetAttributes ||
+      !this.assets ||
+      this.assets.length === 0 ||
+      this.assetAttributes.length === 0 ||
+      !this.period
+    ) {
       return;
     }
     // A request that comes in replaces the one that is running
     if (this._dataAbortController) {
-      this._dataAbortController.abort('Data request overridden');
+      this._dataAbortController.abort("Data request overridden");
       delete this._dataAbortController;
     }
     this._loading = true;
-    [this._startOfPeriod, this._endOfPeriod] = configRange('kpi', { period: this.period });
+    [this._startOfPeriod, this._endOfPeriod] = configRange("kpi", { period: this.period });
     const assetId = this.assets[0].id;
     const attributeName = this.assetAttributes[0][1].name;
     this._dataAbortController = new AbortController();
     try {
-      const response = await manager.rest.api.AssetDatapointResource.getDatapoints(assetId, attributeName, {
-        type: 'lttb', fromTimestamp: this._startOfPeriod, toTimestamp: this._endOfPeriod, amountOfPoints: 20,
-      }, { signal: this._dataAbortController.signal });
+      const response = await manager.rest.api.AssetDatapointResource.getDatapoints(
+        assetId,
+        attributeName,
+        {
+          type: "lttb",
+          fromTimestamp: this._startOfPeriod,
+          toTimestamp: this._endOfPeriod,
+          amountOfPoints: 20,
+        },
+        { signal: this._dataAbortController.signal }
+      );
       this._loading = false;
       if (response.status === 200) {
         this.data = response.data;
-        this.delta = this.getFormattedDelta(this.getFirstKnownMeasurement(this.data),
-          this.getLastKnownMeasurement(this.data));
-        this.deltaPlus = this.delta && this.delta.val > 0 ? '+' : '';
+        this.delta = this.getFormattedDelta(
+          this.getFirstKnownMeasurement(this.data),
+          this.getLastKnownMeasurement(this.data)
+        );
+        this.deltaPlus = this.delta && this.delta.val > 0 ? "+" : "";
         this._error = undefined;
       }
     } catch (error) {
       console.error(error);
-      if (error?.message === 'canceled') return; // replaced by another request, which is loading now
+      if (error?.message === "canceled") return; // replaced by another request, which is loading now
       this._loading = false;
       if (isAxiosError(error)) {
-        if (error.message.includes('timeout')) {
-          this._error = 'noAttributeDataTimeout';
+        if (error.message.includes("timeout")) {
+          this._error = "noAttributeDataTimeout";
           return;
         }
         if (error.response?.status === 413) {
-          this._error = 'datapointRequestTooLarge';
+          this._error = "datapointRequestTooLarge";
           return;
         }
       }
-      this._error = 'couldNotRetrieveAttribute';
+      this._error = "couldNotRetrieveAttribute";
     } finally {
       // Then the current value, as OpenRemote reads it
       this.mainValue = undefined;
       this.formattedMainValue = undefined;
       const current = await manager.events.sendEventWithReply({
-        eventType: 'read-asset-attribute',
+        eventType: "read-asset-attribute",
         ref: { id: assetId, name: attributeName },
       });
       this.mainValue = current.value;
@@ -96,15 +115,15 @@ class ReportAttributeCard extends OrAttributeCard {
   }
 }
 
-customElements.define('report-attribute-card', ReportAttributeCard);
+customElements.define("report-attribute-card", ReportAttributeCard);
 
 export class KpiWidget extends OrAssetWidget {
   static properties = { _loading: { state: true } };
 
   static manifest = {
     ...WIDGET_SPECS.kpi,
-    getContentHtml: config => new KpiWidget(config),
-    getSettingsHtml: config => new KpiSettings(config),
+    getContentHtml: (config) => new KpiWidget(config),
+    getSettingsHtml: (config) => new KpiSettings(config),
   };
 
   constructor(config) {
@@ -118,11 +137,11 @@ export class KpiWidget extends OrAssetWidget {
 
   willUpdate(changedProps) {
     // If widgetConfig, and the attributeRefs of them have changed...
-    if (changedProps.has('widgetConfig') && this.widgetConfig) {
+    if (changedProps.has("widgetConfig") && this.widgetConfig) {
       const { attributeRefs } = this.widgetConfig;
 
       // Check if list of attributes has changed, based on the cached assets
-      const loadedRefs = attributeRefs?.filter(attrRef => this.isAttributeRefLoaded(attrRef));
+      const loadedRefs = attributeRefs?.filter((attrRef) => this.isAttributeRefLoaded(attrRef));
       if (loadedRefs?.length !== (attributeRefs ? attributeRefs.length : 0)) {
         // Fetch the new list of assets
         this.loadAssets(attributeRefs);
@@ -133,23 +152,23 @@ export class KpiWidget extends OrAssetWidget {
 
   loadAssets(attributeRefs) {
     if (attributeRefs.length === 0) {
-      this._error = 'noAttributesConnected';
+      this._error = "noAttributesConnected";
       return;
     }
     this._loading = true;
     this._error = undefined;
     this.fetchAssets(attributeRefs)
-      .then(assets => {
+      .then((assets) => {
         this.loadedAssets = assets;
         this.assetAttributes = attributeRefs
-          ?.map(attrRef => {
-            const assetIndex = assets.findIndex(asset => asset.id === attrRef.id);
+          ?.map((attrRef) => {
+            const assetIndex = assets.findIndex((asset) => asset.id === attrRef.id);
             const attribute = assetIndex >= 0 ? assets[assetIndex].attributes?.[attrRef.name] : undefined;
             return attribute ? [assetIndex, attribute] : undefined;
           })
-          .filter(indexAndAttr => !!indexAndAttr);
+          .filter((indexAndAttr) => !!indexAndAttr);
       })
-      .catch(error => {
+      .catch((error) => {
         this._error = error.message;
       })
       .finally(() => {
@@ -170,7 +189,7 @@ export class KpiWidget extends OrAssetWidget {
               ${when(
                 this._loading,
                 () => html`<or-loading-indicator></or-loading-indicator>`,
-                () => html`<or-translate .value=${this._error}></or-translate>`,
+                () => html`<or-translate .value=${this._error}></or-translate>`
               )}
             </div>
           `;
@@ -191,4 +210,4 @@ export class KpiWidget extends OrAssetWidget {
   }
 }
 
-customElements.define('kpi-widget', KpiWidget);
+customElements.define("kpi-widget", KpiWidget);

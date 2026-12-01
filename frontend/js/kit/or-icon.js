@@ -4,8 +4,8 @@
  * in front: "mdi:close" is the icon "close", and "or:trash" is the red trash can of OpenRemote's own icons.
  */
 
-import { css, html, LitElement, nothing, svg } from 'lit';
-import MDI from './mdi-icons.js';
+import { css, html, LitElement, nothing, svg } from "lit";
+import MDI from "./mdi-icons.js";
 
 /** The icons that OpenRemote draws itself (the set "or"), with the colours they have. */
 const OR_ICONS = {
@@ -43,13 +43,13 @@ export class OrIcon extends LitElement {
   `;
 
   render() {
-    const [set, name] = this.icon?.includes(':') ? this.icon.split(':') : ['mdi', this.icon];
-    const drawing = set === 'or' ? OR_ICONS[name] : MDI[name] && svg`<path d=${MDI[name]}></path>`;
+    const [set, name] = this.icon?.includes(":") ? this.icon.split(":") : ["mdi", this.icon];
+    const drawing = set === "or" ? OR_ICONS[name] : MDI[name] && svg`<path d=${MDI[name]}></path>`;
     return drawing ? html`<svg viewBox="0 0 24 24" aria-hidden="true">${drawing}</svg>` : nothing;
   }
 }
 
-customElements.define('or-icon', OrIcon);
+customElements.define("or-icon", OrIcon);
 
 /**
  * The icon of an asset type in the colour of the type (or the given colour, a hex colour without the #). A type whose
@@ -58,7 +58,7 @@ customElements.define('or-icon', OrIcon);
 export function getAssetDescriptorIconTemplate(descriptor, colour) {
   const hex = colour ?? descriptor?.colour;
   return html`<or-icon
-    icon=${MDI[descriptor?.icon] ? descriptor.icon : 'selection-ellipse'}
-    style=${hex ? `--or-icon-fill: #${hex}` : ''}
+    icon=${MDI[descriptor?.icon] ? descriptor.icon : "selection-ellipse"}
+    style=${hex ? `--or-icon-fill: #${hex}` : ""}
   ></or-icon>`;
 }

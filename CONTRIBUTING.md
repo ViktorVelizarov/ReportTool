@@ -18,16 +18,33 @@ Every pull request, again on each push to its branch, and every change to `maste
 `.github/workflows/ci.yml` on GitHub Actions; a branch without a pull request can be checked by hand under Actions,
 CI, Run workflow.
 
-| Job | What it does | The same on your machine |
-|---|---|---|
-| Service | Builds the report service with JDK 21, installs Playwright's Chromium and runs all the tests of the service, also those of the PDF export | `cd report-service`, then `./gradlew installBrowser` once and `./gradlew test` |
-| Web page | Runs the tests of the web page with Node.js 24 | `cd frontend`, then `npm test` |
+| Job          | What it does                                                                                                                                                                                    | The same on your machine                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Service      | Builds the report service with JDK 21, installs Playwright's Chromium and runs all the tests of the service, also those of the PDF export                                                       | `cd report-service`, then `./gradlew installBrowser` once and `./gradlew test`                                  |
+| Web page     | Runs the tests of the web page with Node.js 24                                                                                                                                                  | `cd frontend`, then `npm test`                                                                                  |
+| Format       | Checks that the code is formatted as OpenRemote formats its own, see [Code style](#code-style)                                                                                                  | `npm ci` once, then `npm run lint`; and `cd report-service`, then `./gradlew spotlessCheck`                     |
 | Docker image | Builds the image from `docker/Dockerfile`, starts it without OpenRemote, and checks that it becomes healthy, serves the page and holds no `.env` file; skipped on a commit without a Dockerfile | `docker build -f docker/Dockerfile -t report-studio .`, then `bash .github/scripts/smoke-test.sh report-studio` |
 
 The summary of each run shows the test counts and the size of the image, and the test reports of the service are kept
-for 14 days. A pull request into `master` can only be merged when the three jobs pass: in the repository's settings
+for 14 days. A pull request into `master` can only be merged when the four jobs pass: in the repository's settings
 on GitHub, under Rules (or Branches), a rule for `master` requires a pull request and the status checks "Service",
-"Web page" and "Docker image".
+"Web page", "Format" and "Docker image".
+
+## Code style
+
+The code is formatted as OpenRemote formats its own code, with the same tools and settings, so that it reads the same
+as the rest of OpenRemote:
+
+- Java: google-java-format through Spotless (`report-service/build.gradle`), which also removes unused imports.
+- The web page, the Markdown and the YAML files: Prettier (`.prettierrc.json`), and ESLint (`.eslintrc.json`) for the
+  JavaScript, with OpenRemote's rules except the ones for TypeScript.
+- Every file: `.editorconfig` (UTF-8, LF, two spaces, a newline at the end), which most editors follow by themselves.
+  `.gitattributes` gives every text file LF line endings, also on Windows.
+
+The Format check fails when a file is not formatted. `./gradlew spotlessApply` in `report-service` and `npm run
+format` in the root of the repository format everything; ESLint's other findings, such as an unknown name or a
+duplicate key, have to be fixed by hand. The libraries in `frontend/vendor` stay as they are published. The one commit
+that formatted the whole code is in `.git-blame-ignore-revs`, so that `git blame` and GitHub skip it.
 
 ## Configuration and secrets
 

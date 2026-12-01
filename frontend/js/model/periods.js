@@ -1,23 +1,23 @@
 /** The time frames of a report: presets only, relative to the date the report is made. */
 
-import { DAY, HOUR, SECOND } from './time.js';
+import { DAY, HOUR, SECOND } from "./time.js";
 
 /** The labels are short, as the select of the toolbar is: the last month and the last quarter are calendar ones. */
 export const PERIODS = [
-  { id: 'last7', label: 'Last 7 days' },
-  { id: 'last30', label: 'Last 30 days' },
-  { id: 'last90', label: 'Last 90 days' },
-  { id: 'lastMonth', label: 'Last month' },
-  { id: 'lastQuarter', label: 'Last quarter' },
+  { id: "last7", label: "Last 7 days" },
+  { id: "last30", label: "Last 30 days" },
+  { id: "last90", label: "Last 90 days" },
+  { id: "lastMonth", label: "Last month" },
+  { id: "lastQuarter", label: "Last quarter" },
 ];
 
 function bounds(id, now) {
   const year = now.getFullYear();
   const month = now.getMonth();
   switch (id) {
-    case 'lastMonth':
+    case "lastMonth":
       return [new Date(year, month - 1, 1), new Date(new Date(year, month, 1).getTime() - 1)];
-    case 'lastQuarter': {
+    case "lastQuarter": {
       const quarterStart = Math.floor(month / 3) * 3;
       return [new Date(year, quarterStart - 3, 1), new Date(new Date(year, quarterStart, 1).getTime() - 1)];
     }
@@ -33,7 +33,7 @@ function bounds(id, now) {
 /** The window for a preset, as of now: { id, label, start, end }. */
 export function resolvePeriod(id, now = new Date()) {
   const [start, end] = bounds(id, now);
-  return { id, label: PERIODS.find(period => period.id === id).label, start, end };
+  return { id, label: PERIODS.find((period) => period.id === id).label, start, end };
 }
 
 /** Whether a moment is the first moment of a calendar month, in the time zone of the browser. */

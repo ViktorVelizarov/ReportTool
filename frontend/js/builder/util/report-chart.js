@@ -13,11 +13,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html, when } from 'lit';
-import { AssetModelUtil } from '../../data/asset-model.js';
-import { camelCaseToSentenceCase, getAttributeLabel, sortByString } from '../../data/util.js';
-import { i18next } from '../../kit/i18n.js';
-import { hasRef, sameRef } from './chart-helpers.js';
+import { css, html, when } from "lit";
+import { AssetModelUtil } from "../../data/asset-model.js";
+import { camelCaseToSentenceCase, getAttributeLabel, sortByString } from "../../data/util.js";
+import { i18next } from "../../kit/i18n.js";
+import { hasRef, sameRef } from "./chart-helpers.js";
 
 const FAINT_OPACITY = 0.31; // of a faint line or bar in OpenRemote's charts
 
@@ -65,7 +65,7 @@ const styles = css`
   }
 
   .legend-mark.line::after {
-    content: '';
+    content: "";
     position: absolute;
     left: 6px;
     top: -3px;
@@ -85,36 +85,41 @@ function legendTemplate(chart, { mark, notesOf, sorted }) {
   const config = chart.attributeConfig ?? {};
   const items = (chart.assetAttributes ?? []).map(([assetIndex, attribute], index) => {
     const asset = chart.assets?.[assetIndex];
-    if (!asset) return { attribute, label: attribute.name ?? '' }; // a broken reference, which stays in the legend
+    if (!asset) return { attribute, label: attribute.name ?? "" }; // a broken reference, which stays in the legend
     const ref = { id: asset.id, name: attribute.name };
     const [descriptor] = AssetModelUtil.getAttributeAndValueDescriptors(asset.type, attribute.name, attribute);
     return {
       asset,
       ref,
       label: getAttributeLabel(attribute, descriptor, true),
-      color: chart.attributeColors?.find(([colorRef]) => sameRef(colorRef, ref))?.[1]
-        ?? chart.colors[index % chart.colors.length],
-      notes: [...notesOf(ref, config), ...(hasRef(config.rightAxisAttributes, ref) ? [i18next.t('right')] : [])],
+      color:
+        chart.attributeColors?.find(([colorRef]) => sameRef(colorRef, ref))?.[1] ??
+        chart.colors[index % chart.colors.length],
+      notes: [...notesOf(ref, config), ...(hasRef(config.rightAxisAttributes, ref) ? [i18next.t("right")] : [])],
       faint: hasRef(config.faintAttributes, ref),
     };
   });
-  if (sorted) items.sort(sortByString(item => item.label));
-  return html`
-    <div class="legend">
-      ${items.map(({ asset, attribute, ref, label, color, notes, faint }) => (asset
-        ? html`
-          <div class="legend-item" @mouseenter=${() => chart._addDatasetHighlight(ref)}
-            @mouseleave=${() => chart._removeDatasetHighlights()}>
-            <span class="legend-mark ${mark}"
-              style="background-color: ${color}; opacity: ${faint ? FAINT_OPACITY : 1}"></span>
+  if (sorted) items.sort(sortByString((item) => item.label));
+  return html` <div class="legend">
+    ${items.map(({ asset, attribute, ref, label, color, notes, faint }) =>
+      asset
+        ? html` <div
+            class="legend-item"
+            @mouseenter=${() => chart._addDatasetHighlight(ref)}
+            @mouseleave=${() => chart._removeDatasetHighlights()}
+          >
+            <span
+              class="legend-mark ${mark}"
+              style="background-color: ${color}; opacity: ${faint ? FAINT_OPACITY : 1}"
+            ></span>
             <span>${asset.name} | ${label}</span>
-            ${when(notes.length, () => html`<span class="legend-note">(${notes.join(', ')})</span>`)}
+            ${when(notes.length, () => html`<span class="legend-note">(${notes.join(", ")})</span>`)}
           </div>`
-        : html`
-          <div class="legend-item legend-note">
-            <i>${i18next.t('brokenReference')}</i> ${camelCaseToSentenceCase(attribute.name ?? '')}
-          </div>`))}
-    </div>`;
+        : html` <div class="legend-item legend-note">
+            <i>${i18next.t("brokenReference")}</i> ${camelCaseToSentenceCase(attribute.name ?? "")}
+          </div>`
+    )}
+  </div>`;
 }
 
 /**
@@ -137,11 +142,9 @@ export function reportChart(Chart, { mark, notesOf = () => [], sorted = false })
     }
 
     render() {
-      return html`
-        <div class="report-chart">
-          ${super.render()}
-          ${when(this.showReportLegend, () => legendTemplate(this, { mark, notesOf, sorted }))}
-        </div>`;
+      return html` <div class="report-chart">
+        ${super.render()} ${when(this.showReportLegend, () => legendTemplate(this, { mark, notesOf, sorted }))}
+      </div>`;
     }
   };
 }

@@ -6,8 +6,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { generateUniqueUUID } from '../../data/util.js';
-import { DashboardScalingPreset } from '../util/screen-presets.js';
+import { generateUniqueUUID } from "../../data/util.js";
+import { DashboardScalingPreset } from "../util/screen-presets.js";
 
 export const DashboardService = {
   /** The template of an empty dashboard for desktop screens: 12 columns, and one column on a mobile screen. */
@@ -16,12 +16,14 @@ export const DashboardService = {
       id,
       columns: 12,
       maxScreenWidth: 4000,
-      screenPresets: [{
-        id: 'mobile',
-        displayName: 'dashboard.size.mobile',
-        breakpoint: 640,
-        scalingPreset: DashboardScalingPreset.WRAP_TO_SINGLE_COLUMN,
-      }],
+      screenPresets: [
+        {
+          id: "mobile",
+          displayName: "dashboard.size.mobile",
+          breakpoint: 640,
+          scalingPreset: DashboardScalingPreset.WRAP_TO_SINGLE_COLUMN,
+        },
+      ],
       widgets: [],
     };
   },

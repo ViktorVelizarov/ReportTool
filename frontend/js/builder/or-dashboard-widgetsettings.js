@@ -6,14 +6,14 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { guard, html, until } from 'lit';
-import '../kit/i18n.js';
-import '../kit/inputs.js';
-import { OrElement } from '../kit/or-element.js';
-import './util/settings-panel.js';
-import { WidgetService } from './service/widget-service.js';
-import { style } from './style.js';
-import { WidgetSettingsChangedEvent } from './util/widget-settings.js';
+import { guard, html, until } from "lit";
+import "../kit/i18n.js";
+import "../kit/inputs.js";
+import { OrElement } from "../kit/or-element.js";
+import "./util/settings-panel.js";
+import { WidgetService } from "./service/widget-service.js";
+import { style } from "./style.js";
+import { WidgetSettingsChangedEvent } from "./util/widget-settings.js";
 
 /**
  * Shows the name of the selected widget and the settings element of its type. The settings change the widget in place;
@@ -30,33 +30,36 @@ export class OrDashboardWidgetsettings extends OrElement {
   // Method to update the Grid. For example after changing a setting.
   forceParentUpdate(changes, force = false) {
     this.requestUpdate();
-    this.dispatchEvent(new CustomEvent('update', { detail: { changes, force } }));
+    this.dispatchEvent(new CustomEvent("update", { detail: { changes, force } }));
   }
 
   render() {
     return html`
       <div style="padding: 12px; border-bottom: 1px solid #E0E0E0">
         <or-vaadin-text-field
-          .value=${this.selectedWidget?.displayName ?? ''}
+          .value=${this.selectedWidget?.displayName ?? ""}
           required
           minlength="1"
-          @change=${event => {
+          @change=${(event) => {
             const element = event.currentTarget;
             if (element.checkValidity()) this.setDisplayName(element.value);
-          }}>
+          }}
+        >
           <or-translate slot="label" value="name"></or-translate>
         </or-vaadin-text-field>
       </div>
       <div>
-        ${guard([this.selectedWidget], () => html`
-          ${until(this.generateContent(this.selectedWidget.widgetTypeId), html`Loading...`)}`)}
+        ${guard(
+          [this.selectedWidget],
+          () => html` ${until(this.generateContent(this.selectedWidget.widgetTypeId), html`Loading...`)}`
+        )}
       </div>
     `;
   }
 
   setDisplayName(name) {
     this.selectedWidget.displayName = name;
-    this.forceParentUpdate(new Map([['widget', this.selectedWidget]]));
+    this.forceParentUpdate(new Map([["widget", this.selectedWidget]]));
   }
 
   async generateContent(widgetTypeId) {
@@ -71,7 +74,7 @@ export class OrDashboardWidgetsettings extends OrElement {
     const settingsElem = manifest.getSettingsHtml(this.selectedWidget.widgetConfig);
     settingsElem.id = this.selectedWidget.id;
     settingsElem.getDisplayName = () => this.selectedWidget.displayName;
-    settingsElem.setDisplayName = name => this.setDisplayName(name);
+    settingsElem.setDisplayName = (name) => this.setDisplayName(name);
     settingsElem.getEditMode = () => true;
     settingsElem.getWidgetLocation = () => ({
       x: this.selectedWidget.gridItem?.x,
@@ -79,14 +82,14 @@ export class OrDashboardWidgetsettings extends OrElement {
       w: this.selectedWidget.gridItem?.w,
       h: this.selectedWidget.gridItem?.h,
     });
-    settingsElem.addEventListener(WidgetSettingsChangedEvent.NAME, event => this.onWidgetConfigChange(event));
+    settingsElem.addEventListener(WidgetSettingsChangedEvent.NAME, (event) => this.onWidgetConfigChange(event));
     return settingsElem;
   }
 
   onWidgetConfigChange(event) {
     this.selectedWidget.widgetConfig = event.detail;
-    this.forceParentUpdate(new Map([['widget', this.selectedWidget]]));
+    this.forceParentUpdate(new Map([["widget", this.selectedWidget]]));
   }
 }
 
-customElements.define('or-dashboard-widgetsettings', OrDashboardWidgetsettings);
+customElements.define("or-dashboard-widgetsettings", OrDashboardWidgetsettings);

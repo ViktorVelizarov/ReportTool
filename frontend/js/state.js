@@ -7,15 +7,15 @@
  * the open report was when it was last saved, opened or started, to tell whether it has changes that are not saved.
  */
 
-import { DashboardService } from './builder/service/dashboard-service.js';
-import { objectsEqual } from './data/util.js';
-import { instructionsOf, newInstructions } from './model/instructions.js';
-import { PERIODS } from './model/periods.js';
+import { DashboardService } from "./builder/service/dashboard-service.js";
+import { objectsEqual } from "./data/util.js";
+import { instructionsOf, newInstructions } from "./model/instructions.js";
+import { PERIODS } from "./model/periods.js";
 
-const UNTITLED = 'Untitled report';
+const UNTITLED = "Untitled report";
 
 /** A deep copy without undefined values, which is how a template is saved; the builder keeps changing its own copy. */
-export const jsonCopy = value => JSON.parse(JSON.stringify(value));
+export const jsonCopy = (value) => JSON.parse(JSON.stringify(value));
 
 export function createStore(initial) {
   let state = initial;
@@ -26,7 +26,7 @@ export function createStore(initial) {
       const next = change(state);
       if (next === state) return;
       state = next;
-      listeners.forEach(listener => listener(state));
+      listeners.forEach((listener) => listener(state));
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -66,17 +66,25 @@ export function initialState(asOf = Date.now()) {
 // --- Report setup. Changing what a report shows invalidates the generated text. ---
 
 /** What the generated text is about: the widgets with their settings, but not where they are on the page. */
-const contentOf = template => template.widgets.map(({ id, displayName, widgetTypeId, widgetConfig }) =>
-  ({ id, displayName, widgetTypeId, widgetConfig }));
+const contentOf = (template) =>
+  template.widgets.map(({ id, displayName, widgetTypeId, widgetConfig }) => ({
+    id,
+    displayName,
+    widgetTypeId,
+    widgetConfig,
+  }));
 
 /** The new template of the report, from the dashboard builder. A selected widget that is gone is deselected. */
 export function setTemplate(state, template) {
   const next = jsonCopy(template);
   if (objectsEqual(state.template, next)) return state;
   const changed = !objectsEqual(contentOf(state.template), contentOf(next));
-  const selected = next.widgets.some(widget => widget.id === state.selectedId);
+  const selected = next.widgets.some((widget) => widget.id === state.selectedId);
   return {
-    ...state, template: next, selectedId: selected ? state.selectedId : undefined, ai: changed ? null : state.ai,
+    ...state,
+    template: next,
+    selectedId: selected ? state.selectedId : undefined,
+    ai: changed ? null : state.ai,
   };
 }
 
@@ -87,22 +95,25 @@ export function addWidget(state, widget) {
 }
 
 export const removeWidget = (state, id) =>
-  setTemplate(state, { ...state.template, widgets: state.template.widgets.filter(widget => widget.id !== id) });
+  setTemplate(state, { ...state.template, widgets: state.template.widgets.filter((widget) => widget.id !== id) });
 
 /** The name and settings of a widget, as the settings of the builder have changed them. */
-export const updateWidget = (state, { id, displayName, widgetConfig }) => setTemplate(state, {
-  ...state.template,
-  widgets: state.template.widgets.map(widget => (widget.id === id ? { ...widget, displayName, widgetConfig } : widget)),
-});
+export const updateWidget = (state, { id, displayName, widgetConfig }) =>
+  setTemplate(state, {
+    ...state.template,
+    widgets: state.template.widgets.map((widget) =>
+      widget.id === id ? { ...widget, displayName, widgetConfig } : widget
+    ),
+  });
 
 /** Selects the widget with the id, or no widget when there is no such widget. */
 export function selectWidget(state, id) {
-  const selectedId = state.template.widgets.find(widget => widget.id === id)?.id;
+  const selectedId = state.template.widgets.find((widget) => widget.id === id)?.id;
   return selectedId === state.selectedId ? state : { ...state, selectedId };
 }
 
 export function setPeriod(state, periodId) {
-  if (!PERIODS.some(period => period.id === periodId) || periodId === state.periodId) return state;
+  if (!PERIODS.some((period) => period.id === periodId) || periodId === state.periodId) return state;
   return { ...state, periodId, ai: null };
 }
 
@@ -113,17 +124,16 @@ export const setName = (state, name) => (name === state.name ? state : { ...stat
  * may only look at the reports does not edit them.
  */
 export const setEditMode = (state, editMode) =>
-  (editMode === state.editMode || (editMode && state.readOnly)
+  editMode === state.editMode || (editMode && state.readOnly)
     ? state
-    : { ...state, editMode, selectedId: editMode ? state.selectedId : undefined });
+    : { ...state, editMode, selectedId: editMode ? state.selectedId : undefined };
 
 /**
  * Whether the user may only look at the reports, as a user without the role write:services, the way Insights is for a
  * user without write:insights: the report is then always previewed, and there is nothing that could be saved.
  */
-export const setReadOnly = (state, readOnly) => (readOnly
-  ? { ...state, readOnly, editMode: false, selectedId: undefined }
-  : { ...state, readOnly });
+export const setReadOnly = (state, readOnly) =>
+  readOnly ? { ...state, readOnly, editMode: false, selectedId: undefined } : { ...state, readOnly };
 
 /**
  * What the author told the AI about the report: the answers, kept without the spaces around them, and the switches. It
@@ -141,17 +151,18 @@ export function setSchedule(state, schedule) {
 }
 
 /** An empty report, in the time frame that was chosen. It is not a saved report until it is saved. */
-export const newReport = state => withBaseline({
-  ...state,
-  reportId: undefined,
-  name: UNTITLED,
-  template: DashboardService.newTemplate(),
-  instructions: newInstructions(),
-  schedule: null,
-  selectedId: undefined,
-  ai: null,
-  editMode: !state.readOnly,
-});
+export const newReport = (state) =>
+  withBaseline({
+    ...state,
+    reportId: undefined,
+    name: UNTITLED,
+    template: DashboardService.newTemplate(),
+    instructions: newInstructions(),
+    schedule: null,
+    selectedId: undefined,
+    ai: null,
+    editMode: !state.readOnly,
+  });
 
 // --- Saved reports ---
 
@@ -159,7 +170,7 @@ export const newReport = state => withBaseline({
 export const setSavedReports = (state, saved) => ({ ...state, saved });
 
 /** The report as it is saved: its setup, and not what is only on the page (the selection, the mode, the text). */
-export const reportOf = state => ({
+export const reportOf = (state) => ({
   name: state.name.trim() || UNTITLED,
   periodId: state.periodId,
   template: state.template,
@@ -201,7 +212,7 @@ export function loadReport(state, report, asOf) {
  * and Save could keep it, which it cannot when it has no widget, nor for a user who may only look at the reports. The
  * generated text is no part of it, as Save does not keep that.
  */
-export const hasUnsavedChanges = state =>
+export const hasUnsavedChanges = (state) =>
   !state.readOnly && state.template.widgets.length > 0 && !objectsEqual(reportOf(state), state.baseline);
 
 // --- Generated text ---
@@ -212,12 +223,12 @@ export const hasUnsavedChanges = state =>
  */
 export function startGenerating(state) {
   const run = state.textRuns + 1;
-  const previous = state.ai?.status === 'loading' ? state.ai.previous : state.ai;
-  return { ...state, textRuns: run, ai: { status: 'loading', run, previous } };
+  const previous = state.ai?.status === "loading" ? state.ai.previous : state.ai;
+  return { ...state, textRuns: run, ai: { status: "loading", run, previous } };
 }
 
 /** Whether the run with the number is the one that is writing now: the report did not change, and no run followed. */
-const isWriting = (state, run) => state.ai?.status === 'loading' && state.ai.run === run;
+const isWriting = (state, run) => state.ai?.status === "loading" && state.ai.run === run;
 
 /**
  * The text that the run wrote becomes blocks for the author to review, in the order that the report has them: the
@@ -227,13 +238,13 @@ const isWriting = (state, run) => state.ai?.status === 'loading' && state.ai.run
  */
 export function finishGenerating(state, run, text) {
   if (!isWriting(state, run)) return state;
-  const draft = written => ({ text: written, state: 'draft' });
+  const draft = (written) => ({ text: written, state: "draft" });
   const blocks = { introduction: draft(text.introduction), findings: draft(text.findings) };
   for (const [widgetId, description] of Object.entries(text.descriptions)) {
     blocks[`desc:${widgetId}`] = draft(description);
   }
   blocks.conclusion = draft(text.conclusion);
-  return { ...state, ai: { status: 'ready', blocks } };
+  return { ...state, ai: { status: "ready", blocks } };
 }
 
 /**
@@ -247,27 +258,30 @@ export const failGenerating = (state, run) => (isWriting(state, run) ? { ...stat
  * text.
  */
 function changeBlocks(state, change) {
-  if (state.ai?.status !== 'ready') return state;
+  if (state.ai?.status !== "ready") return state;
   const blocks = Object.fromEntries(
-    Object.entries(state.ai.blocks).map(([id, block]) => [id, change(block, id)]).filter(([, block]) => block));
+    Object.entries(state.ai.blocks)
+      .map(([id, block]) => [id, change(block, id)])
+      .filter(([, block]) => block)
+  );
   return { ...state, ai: Object.keys(blocks).length ? { ...state.ai, blocks } : null };
 }
 
 export const approveBlock = (state, id) =>
-  changeBlocks(state, (block, blockId) => (blockId === id ? { ...block, state: 'approved' } : block));
-export const approveAllBlocks = state => changeBlocks(state, block => ({ ...block, state: 'approved' }));
+  changeBlocks(state, (block, blockId) => (blockId === id ? { ...block, state: "approved" } : block));
+export const approveAllBlocks = (state) => changeBlocks(state, (block) => ({ ...block, state: "approved" }));
 export const removeBlock = (state, id) => changeBlocks(state, (block, blockId) => (blockId === id ? null : block));
-export const removeAllBlocks = state => (state.ai ? { ...state, ai: null } : state);
+export const removeAllBlocks = (state) => (state.ai ? { ...state, ai: null } : state);
 export const editBlock = (state, id, text) =>
-  changeBlocks(state, (block, blockId) => (blockId === id ? { ...block, text, state: 'draft' } : block));
+  changeBlocks(state, (block, blockId) => (blockId === id ? { ...block, text, state: "draft" } : block));
 
 function countBlocks(ai, state) {
-  if (ai?.status !== 'ready') return 0;
-  return Object.values(ai.blocks).filter(block => block.state === state).length;
+  if (ai?.status !== "ready") return 0;
+  return Object.values(ai.blocks).filter((block) => block.state === state).length;
 }
 
 /** How many generated text blocks still wait for the author's approval. */
-export const countDrafts = ai => countBlocks(ai, 'draft');
+export const countDrafts = (ai) => countBlocks(ai, "draft");
 
 /** How many generated text blocks the author approved; only these go into an export. */
-export const countApproved = ai => countBlocks(ai, 'approved');
+export const countApproved = (ai) => countBlocks(ai, "approved");

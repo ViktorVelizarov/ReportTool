@@ -6,12 +6,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html, nothing } from 'lit';
-import { AssetModelUtil } from '../../data/asset-model.js';
-import { getAttributeValueAsString } from '../../data/util.js';
-import { ImageSettings } from '../settings/image-settings.js';
-import { WIDGET_SPECS } from '../service/widget-specs.js';
-import { OrAssetWidget } from '../util/or-asset-widget.js';
+import { css, html, nothing } from "lit";
+import { AssetModelUtil } from "../../data/asset-model.js";
+import { getAttributeValueAsString } from "../../data/util.js";
+import { ImageSettings } from "../settings/image-settings.js";
+import { WIDGET_SPECS } from "../service/widget-specs.js";
+import { OrAssetWidget } from "../util/or-asset-widget.js";
 
 export class ImageWidget extends OrAssetWidget {
   static styles = css`
@@ -58,8 +58,8 @@ export class ImageWidget extends OrAssetWidget {
 
   static manifest = {
     ...WIDGET_SPECS.image,
-    getContentHtml: config => new ImageWidget(config),
-    getSettingsHtml: config => new ImageSettings(config),
+    getContentHtml: (config) => new ImageWidget(config),
+    getSettingsHtml: (config) => new ImageSettings(config),
   };
 
   constructor(config) {
@@ -72,8 +72,8 @@ export class ImageWidget extends OrAssetWidget {
   }
 
   willUpdate(changedProps) {
-    if (changedProps.has('widgetConfig') && this.widgetConfig) {
-      const missing = this.widgetConfig.attributeRefs?.filter(ref => !this.isAttributeRefLoaded(ref));
+    if (changedProps.has("widgetConfig") && this.widgetConfig) {
+      const missing = this.widgetConfig.attributeRefs?.filter((ref) => !this.isAttributeRefLoaded(ref));
       if (missing.length > 0) this.loadAssets();
     }
     return super.willUpdate(changedProps);
@@ -88,13 +88,13 @@ export class ImageWidget extends OrAssetWidget {
   /** The values placed on the image. */
   markerTemplates() {
     const { attributeRefs, markers } = this.widgetConfig;
-    return attributeRefs.map(ref => {
-      const marker = markers.find(item => item.attributeRef.id === ref.id && item.attributeRef.name === ref.name);
-      const asset = this.loadedAssets.find(item => item.id === ref.id);
+    return attributeRefs.map((ref) => {
+      const marker = markers.find((item) => item.attributeRef.id === ref.id && item.attributeRef.name === ref.name);
+      const asset = this.loadedAssets.find((item) => item.id === ref.id);
       if (!marker || !asset) return nothing;
       const attribute = asset.attributes?.[ref.name];
       const descriptor = AssetModelUtil.getAttributeDescriptor(ref.name, asset.type);
-      const value = getAttributeValueAsString(attribute, descriptor, true, '-');
+      const value = getAttributeValueAsString(attribute, descriptor, true, "-");
       const [left, top] = marker.coordinates;
       return html`<span class="overlay" style="left: ${left}%; top: ${top}%;">${value}</span>`;
     });
@@ -104,16 +104,17 @@ export class ImageWidget extends OrAssetWidget {
     const { imagePath } = this.widgetConfig;
     return html`
       <div id="img-wrapper">
-        ${imagePath
-          ? html`
-            <div id="img-container">
-              <img id="img-content" src=${imagePath} alt="" />
-              <div>${this.markerTemplates()}</div>
-            </div>`
-          : html`<span><or-translate value="dashboard.noImageSelected"></or-translate></span>`}
+        ${
+          imagePath
+            ? html` <div id="img-container">
+                <img id="img-content" src=${imagePath} alt="" />
+                <div>${this.markerTemplates()}</div>
+              </div>`
+            : html`<span><or-translate value="dashboard.noImageSelected"></or-translate></span>`
+        }
       </div>
     `;
   }
 }
 
-customElements.define('image-widget', ImageWidget);
+customElements.define("image-widget", ImageWidget);

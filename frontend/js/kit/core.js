@@ -9,10 +9,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { AssetModelUtil } from '../data/asset-model.js';
-import { runAssetQuery } from '../data/asset-query.js';
-import { AssetService } from '../data/asset-service.js';
-import { ReportContext } from '../data/report-context.js';
+import { AssetModelUtil } from "../data/asset-model.js";
+import { runAssetQuery } from "../data/asset-query.js";
+import { AssetService } from "../data/asset-service.js";
+import { ReportContext } from "../data/report-context.js";
 import {
   camelCaseToSentenceCase,
   getAssetTypeLabel,
@@ -21,14 +21,14 @@ import {
   objectsEqual,
   resolveUnits,
   sortByString,
-} from '../data/util.js';
+} from "../data/util.js";
 
-export const DefaultColor1 = '#FFFFFF'; // Surface
-export const DefaultColor2 = '#F9F9F9'; // Background
-export const DefaultColor3 = '#4c4c4c'; // Text
-export const DefaultColor4 = '#4d9d2a'; // Primary
-export const DefaultColor5 = '#CCCCCC'; // Borders and lines
-export const DefaultColor8 = '#FFFFFF'; // On primary
+export const DefaultColor1 = "#FFFFFF"; // Surface
+export const DefaultColor2 = "#F9F9F9"; // Background
+export const DefaultColor3 = "#4c4c4c"; // Text
+export const DefaultColor4 = "#4d9d2a"; // Primary
+export const DefaultColor5 = "#CCCCCC"; // Borders and lines
+export const DefaultColor8 = "#FFFFFF"; // On primary
 
 class Deferred {
   constructor() {
@@ -42,9 +42,9 @@ class Deferred {
 /** The names that a check of strings with a * at the start or the end, or a regular expression (^...$), allows. */
 function stringMatch(needle, haystack) {
   if (haystack === needle) return true;
-  if (needle.endsWith('*')) return haystack.startsWith(needle.slice(0, -1));
-  if (needle.startsWith('*')) return haystack.endsWith(needle.slice(1));
-  return needle.startsWith('^') && needle.endsWith('$') && new RegExp(needle).test(haystack);
+  if (needle.endsWith("*")) return haystack.startsWith(needle.slice(0, -1));
+  if (needle.startsWith("*")) return haystack.endsWith(needle.slice(1));
+  return needle.startsWith("^") && needle.endsWith("$") && new RegExp(needle).test(haystack);
 }
 
 function sortByNumber(valueExtractor) {
@@ -70,17 +70,18 @@ export const Util = {
   Deferred,
   camelCaseToSentenceCase,
   dispatchCancellableEvent,
-  getAssetTypeLabel: type =>
-    getAssetTypeLabel(typeof type === 'string' ? AssetModelUtil.getAssetDescriptor(type) : type),
+  getAssetTypeLabel: (type) =>
+    getAssetTypeLabel(typeof type === "string" ? AssetModelUtil.getAssetDescriptor(type) : type),
   getAttributeLabel: (attribute, descriptor, _assetType, showUnits) =>
     getAttributeLabel(attribute, descriptor, showUnits),
   getAttributeUnits: (attribute, descriptor, _assetType) => getAttributeUnits(attribute, descriptor),
   objectsEqual,
   resolveUnits,
-  sentenceCaseToCamelCase: text => text
-    .split(' ')
-    .map((word, index) => (index === 0 ? word[0].toLowerCase() : word[0].toUpperCase()) + word.slice(1))
-    .join(''),
+  sentenceCaseToCamelCase: (text) =>
+    text
+      .split(" ")
+      .map((word, index) => (index === 0 ? word[0].toLowerCase() : word[0].toUpperCase()) + word.slice(1))
+      .join(""),
   sortByNumber,
   sortByString,
   stringMatch,
@@ -97,34 +98,39 @@ async function assetsOf(query) {
 
 /** The asset tree that a "read-asset-tree" event asks for, the way the manager's event service answers it. */
 async function readAssetTree({ assetQuery }) {
-  return { eventType: 'asset-tree', assetTree: runAssetQuery(await assetsOf(assetQuery), assetQuery) };
+  return { eventType: "asset-tree", assetTree: runAssetQuery(await assetsOf(assetQuery), assetQuery) };
 }
 
 /** The current value of an attribute that a "read-asset-attribute" event asks for, as the manager answers it. */
 async function readAssetAttribute({ ref }) {
   const [asset] = await AssetService.queryAssets({ ids: [ref.id], select: { attributes: [ref.name] } });
   const attribute = asset?.attributes?.[ref.name];
-  return { eventType: 'attribute', ref, value: attribute?.value, timestamp: attribute?.timestamp };
+  return { eventType: "attribute", ref, value: attribute?.value, timestamp: attribute?.timestamp };
 }
 
 /**
  * What a failed call of the manager looks like to the components: an error of axios, with the status of the answer in
  * response, which is how they tell "too much data" from any other error.
  */
-const asAxiosError = error => Object.assign(error, {
-  isAxiosError: true,
-  response: error.status ? { status: error.status } : undefined,
-});
+const asAxiosError = (error) =>
+  Object.assign(error, {
+    isAxiosError: true,
+    response: error.status ? { status: error.status } : undefined,
+  });
 
 /** The data of the call as the manager's REST API answers it; a call that is aborted is cancelled, as in axios. */
 function answered(call, signal) {
-  const cancelled = () => Object.assign(new Error('canceled'), { isAxiosError: true, code: 'ERR_CANCELED' });
+  const cancelled = () => Object.assign(new Error("canceled"), { isAxiosError: true, code: "ERR_CANCELED" });
   if (signal?.aborted) return Promise.reject(cancelled());
   return new Promise((resolve, reject) => {
     const cancel = () => reject(cancelled());
-    signal?.addEventListener('abort', cancel, { once: true });
-    call.then(data => resolve({ status: 200, data }), error => reject(asAxiosError(error)))
-      .finally(() => signal?.removeEventListener('abort', cancel));
+    signal?.addEventListener("abort", cancel, { once: true });
+    call
+      .then(
+        (data) => resolve({ status: 200, data }),
+        (error) => reject(asAxiosError(error))
+      )
+      .finally(() => signal?.removeEventListener("abort", cancel));
   });
 }
 
@@ -139,24 +145,24 @@ const AssetPredictedDatapointResource = {
 };
 
 const AssetResource = {
-  get: async id => ({ data: (await AssetService.queryAssets({ ids: [id] }))[0] }),
-  queryAssets: async query => ({ data: runAssetQuery(await assetsOf(query), query).assets }),
-  queryAssetTree: async query => ({ data: runAssetQuery(await assetsOf(query), query) }),
-  queryCount: async query => ({
+  get: async (id) => ({ data: (await AssetService.queryAssets({ ids: [id] }))[0] }),
+  queryAssets: async (query) => ({ data: runAssetQuery(await assetsOf(query), query).assets }),
+  queryAssetTree: async (query) => ({ data: runAssetQuery(await assetsOf(query), query) }),
+  queryCount: async (query) => ({
     data: runAssetQuery(await assetsOf(query), { ...query, offset: undefined, limit: undefined }).assets.length,
   }),
 };
 
-const REPLIES = { 'read-asset-tree': readAssetTree, 'read-asset-attribute': readAssetAttribute };
+const REPLIES = { "read-asset-tree": readAssetTree, "read-asset-attribute": readAssetAttribute };
 
 /** The events of the manager. The assets of a report do not change while it is made, so nothing is ever sent. */
 const eventProvider = {
-  sendEventWithReply: event => {
+  sendEventWithReply: (event) => {
     const reply = REPLIES[event.eventType];
     if (!reply) throw new Error(`The report page does not answer events of the type ${event.eventType}`);
     return reply(event);
   },
-  subscribeAssetEvents: async () => 'asset-events',
+  subscribeAssetEvents: async () => "asset-events",
   unsubscribe() {},
 };
 
@@ -171,7 +177,7 @@ const manager = {
   events: eventProvider,
   getEventProvider: () => eventProvider,
   getRealm: () => ReportContext.realm,
-  hasRole: _role => false,
+  hasRole: (_role) => false,
   isRestrictedUser: () => false,
   rest: { api: { AssetDatapointResource, AssetPredictedDatapointResource, AssetResource } },
 };
@@ -180,25 +186,26 @@ export default manager;
 export { manager };
 
 /** A component that is connected to the events of the manager: it is told when they are, which is at once. */
-export const subscribe = events => Base => class extends Base {
-  connectedCallback() {
-    super.connectedCallback?.();
-    this._addEventSubscriptions();
-    this.onEventsConnect();
-  }
+export const subscribe = (events) => (Base) =>
+  class extends Base {
+    connectedCallback() {
+      super.connectedCallback?.();
+      this._addEventSubscriptions();
+      this.onEventsConnect();
+    }
 
-  disconnectedCallback() {
-    this.onEventsDisconnect();
-    super.disconnectedCallback?.();
-  }
+    disconnectedCallback() {
+      this.onEventsDisconnect();
+      super.disconnectedCallback?.();
+    }
 
-  _addEventSubscriptions() {}
+    _addEventSubscriptions() {}
 
-  _sendEventWithReply(event) {
-    return events.getEventProvider().sendEventWithReply(event);
-  }
+    _sendEventWithReply(event) {
+      return events.getEventProvider().sendEventWithReply(event);
+    }
 
-  onEventsConnect() {}
+    onEventsConnect() {}
 
-  onEventsDisconnect() {}
-};
+    onEventsDisconnect() {}
+  };

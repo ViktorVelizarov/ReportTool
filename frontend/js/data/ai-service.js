@@ -4,7 +4,7 @@
  * checks the shape of the answer.
  */
 
-import { ServiceClient } from './service-client.js';
+import { ServiceClient } from "./service-client.js";
 
 const NOT_SET_UP = Object.freeze({ available: false });
 
@@ -25,7 +25,7 @@ export const AiService = {
   /** Reads the status from the service. The page has no AI text when the service cannot say. */
   async loadStatus() {
     try {
-      const status = await ServiceClient.getJson('/ai/status');
+      const status = await ServiceClient.getJson("/ai/status");
       AiService.status = status?.available === true ? status : NOT_SET_UP;
     } catch (error) {
       console.error(error);
@@ -41,6 +41,6 @@ export const AiService = {
    */
   write({ system, user, descriptions }) {
     const waitMs = AiService.status.timeoutSeconds * 1000 + PATIENCE_MS;
-    return ServiceClient.sendJson('POST', '/ai/text', { system, user, descriptions }, {}, waitMs);
+    return ServiceClient.sendJson("POST", "/ai/text", { system, user, descriptions }, {}, waitMs);
   },
 };

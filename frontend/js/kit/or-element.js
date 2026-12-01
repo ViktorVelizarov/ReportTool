@@ -3,6 +3,6 @@
  * app; here there is nothing more to it than the Lit element.
  */
 
-import { LitElement } from 'lit';
+import { LitElement } from "lit";
 
 export class OrElement extends LitElement {}

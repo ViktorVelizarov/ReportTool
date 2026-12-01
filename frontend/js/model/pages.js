@@ -34,7 +34,7 @@ const isAbove = (upper, lower) =>
  */
 export function placeOnPages(boxes, pageHeight, bottomMargin = 0) {
   const room = pageHeight - bottomMargin;
-  const pageOf = y => Math.floor((y + EDGE_PX) / pageHeight);
+  const pageOf = (y) => Math.floor((y + EDGE_PX) / pageHeight);
   const fits = (top, height) => {
     const page = pageOf(top);
     const onTopOfPage = top - page * pageHeight < EDGE_PX;
@@ -44,13 +44,14 @@ export function placeOnPages(boxes, pageHeight, bottomMargin = 0) {
   const shifts = new Array(boxes.length).fill(0);
   const placed = [];
   let page = 0;
-  const inReadingOrder = boxes.map((_, index) => index)
+  const inReadingOrder = boxes
+    .map((_, index) => index)
     .sort((a, b) => boxes[a].top - boxes[b].top || boxes[a].left - boxes[b].left);
 
   for (const index of inReadingOrder) {
     const box = boxes[index];
     // a part below one that has moved moves at least as far, so that the columns stay in order
-    const moved = Math.max(0, ...placed.filter(other => isAbove(boxes[other], box)).map(other => shifts[other]));
+    const moved = Math.max(0, ...placed.filter((other) => isAbove(boxes[other], box)).map((other) => shifts[other]));
     let top = Math.max(box.top + moved, page * pageHeight);
     while (!fits(top, box.bottom - box.top)) top = (pageOf(top) + 1) * pageHeight;
     top = Math.max(top, pageOf(top) * pageHeight);
@@ -66,12 +67,13 @@ export function placeOnPages(boxes, pageHeight, bottomMargin = 0) {
  * boxes are taller by the space, so that what follows them lands on the page that they are on if there is room.
  */
 export function reserveAtEnd(boxes, space) {
-  const lowest = Math.max(...boxes.map(box => box.bottom));
-  return boxes.map(box => (box.bottom >= lowest - EDGE_PX ? { ...box, bottom: box.bottom + space } : box));
+  const lowest = Math.max(...boxes.map((box) => box.bottom));
+  return boxes.map((box) => (box.bottom >= lowest - EDGE_PX ? { ...box, bottom: box.bottom + space } : box));
 }
 
 /** The indexes of the boxes that a page break cuts: those that start on one page and end on another. */
 export function cutBoxes(boxes, pageHeight) {
   return boxes.flatMap((box, index) =>
-    (Math.floor((box.bottom - EDGE_PX) / pageHeight) > Math.floor((box.top + EDGE_PX) / pageHeight) ? [index] : []));
+    Math.floor((box.bottom - EDGE_PX) / pageHeight) > Math.floor((box.top + EDGE_PX) / pageHeight) ? [index] : []
+  );
 }

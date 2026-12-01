@@ -7,5 +7,5 @@
  * and the colour input are OpenRemote's as well, from vendor/or-mwc.js.
  */
 
-import '../../vendor/or-mwc.js';
-import '../../vendor/or-vaadin.js';
+import "../../vendor/or-mwc.js";
+import "../../vendor/or-vaadin.js";

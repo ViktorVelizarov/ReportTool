@@ -10,17 +10,16 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, guard, html, repeat, unsafeCSS, when } from 'lit';
-import gridcss from '../../vendor/gridstack-css.js';
-import '../kit/i18n.js';
-import { OrElement } from '../kit/or-element.js';
-import '../kit/inputs.js';
-import { OrDashboardEngine } from './or-dashboard-engine.js';
-import './or-dashboard-widgetcontainer.js';
-import { OrDashboardWidgetContainer } from './or-dashboard-widgetcontainer.js';
-import { WidgetService } from './service/widget-service.js';
-import { style, DefaultColor4, DefaultColor5 } from './style.js';
-import { DashboardScalingPreset, getActivePreset } from './util/screen-presets.js';
+import { css, guard, html, repeat, unsafeCSS, when } from "lit";
+import gridcss from "../../vendor/gridstack-css.js";
+import "../kit/i18n.js";
+import { OrElement } from "../kit/or-element.js";
+import "../kit/inputs.js";
+import { OrDashboardEngine } from "./or-dashboard-engine.js";
+import { OrDashboardWidgetContainer } from "./or-dashboard-widgetcontainer.js";
+import { WidgetService } from "./service/widget-service.js";
+import { style, DefaultColor4, DefaultColor5 } from "./style.js";
+import { DashboardScalingPreset, getActivePreset } from "./util/screen-presets.js";
 
 const GridStack = window.GridStack;
 
@@ -143,27 +142,31 @@ export class OrDashboardPreview extends OrElement {
     if (JSON.stringify(currentValue) === JSON.stringify(newValue)) return;
     if (currentValue !== undefined && newValue !== undefined) {
       this.latestChanges = {
-        changedKeys: Object.keys(newValue).filter(key =>
-          JSON.stringify(newValue[key]) !== JSON.stringify(currentValue[key])),
+        changedKeys: Object.keys(newValue).filter(
+          (key) => JSON.stringify(newValue[key]) !== JSON.stringify(currentValue[key])
+        ),
         oldValue: currentValue,
         newValue,
       };
       this._template = JSON.parse(JSON.stringify(newValue));
-      this.requestUpdate('template', currentValue);
+      this.requestUpdate("template", currentValue);
     } else if (newValue !== undefined) {
       // If there is no value yet, do initial setup
       this._template = JSON.parse(JSON.stringify(newValue));
-      this.requestUpdate('template', currentValue);
+      this.requestUpdate("template", currentValue);
       this.setupGrid(false, false);
     }
   }
 
   // Checking whether actual changes have been made; if not, prevent updating.
   shouldUpdate(changedProperties) {
-    if (changedProperties.has('latestChanges') && this.latestChanges?.changedKeys.length === 0
-      && JSON.stringify(changedProperties.get('latestChanges')?.oldValue)
-        === JSON.stringify(changedProperties.get('latestChanges')?.newValue)) {
-      changedProperties.delete('latestChanges');
+    if (
+      changedProperties.has("latestChanges") &&
+      this.latestChanges?.changedKeys.length === 0 &&
+      JSON.stringify(changedProperties.get("latestChanges")?.oldValue) ===
+        JSON.stringify(changedProperties.get("latestChanges")?.newValue)
+    ) {
+      changedProperties.delete("latestChanges");
     }
     return changedProperties.size === 0 ? false : super.shouldUpdate(changedProperties);
   }
@@ -173,41 +176,42 @@ export class OrDashboardPreview extends OrElement {
     super.updated(changedProperties);
 
     // If changes to the template have been made
-    if (changedProperties.has('latestChanges') && this.latestChanges) {
+    if (changedProperties.has("latestChanges") && this.latestChanges) {
       this.processTemplateChanges(this.latestChanges);
       this.latestChanges = undefined;
     }
 
-    if (changedProperties.has('selectedWidget')) {
+    if (changedProperties.has("selectedWidget")) {
       if (this.selectedWidget) {
-        if (changedProperties.get('selectedWidget') !== undefined) {
+        if (changedProperties.get("selectedWidget") !== undefined) {
           // if previous selected state was a different widget, dispatch event as well
-          this.dispatchEvent(new CustomEvent('deselected', { detail: changedProperties.get('selectedWidget') }));
+          this.dispatchEvent(new CustomEvent("deselected", { detail: changedProperties.get("selectedWidget") }));
         }
         if (this.grid?.el != null) {
-          const foundItem = this.grid.getGridItems()
-            .find(item => item.gridstackNode?.id === this.selectedWidget?.gridItem?.id);
+          const foundItem = this.grid
+            .getGridItems()
+            .find((item) => item.gridstackNode?.id === this.selectedWidget?.gridItem?.id);
           if (foundItem != null) {
             this.selectGridItem(foundItem);
           }
-          this.dispatchEvent(new CustomEvent('selected', { detail: this.selectedWidget }));
+          this.dispatchEvent(new CustomEvent("selected", { detail: this.selectedWidget }));
         }
       } else {
         // Checking whether the mainGrid is not destroyed and there are Items to deselect...
-        if (this.grid?.el != undefined && this.grid.getGridItems() != null) {
+        if (this.grid?.el != null && this.grid.getGridItems() != null) {
           this.deselectGridItems(this.grid.getGridItems());
         }
-        this.dispatchEvent(new CustomEvent('deselected', { detail: changedProperties.get('selectedWidget') }));
+        this.dispatchEvent(new CustomEvent("deselected", { detail: changedProperties.get("selectedWidget") }));
       }
     }
 
     // Switching edit/view mode needs recreation of Grid
-    if (changedProperties.has('editMode') && changedProperties.get('editMode') !== undefined) {
+    if (changedProperties.has("editMode") && changedProperties.get("editMode") !== undefined) {
       this.setupGrid(true, true);
     }
 
     // When parent component requests a forced rerender
-    if (changedProperties.has('rerenderActive') && this.rerenderActive) {
+    if (changedProperties.has("rerenderActive") && this.rerenderActive) {
       this.rerenderActive = false;
     }
   }
@@ -216,7 +220,7 @@ export class OrDashboardPreview extends OrElement {
   async setupGrid(recreate, force = false) {
     this.isLoading = true;
     await this.updateComplete;
-    let gridElement = this.shadowRoot?.getElementById('gridElement');
+    let gridElement = this.shadowRoot?.getElementById("gridElement");
     if (gridElement != null) {
       if (recreate && this.grid != null) {
         this.grid.destroy(false);
@@ -226,7 +230,7 @@ export class OrDashboardPreview extends OrElement {
           this.rerenderActive = true;
           await this.updateComplete;
           await this.waitUntil(() => !this.rerenderActive);
-          gridElement = this.shadowRoot?.getElementById('gridElement');
+          gridElement = this.shadowRoot?.getElementById("gridElement");
           this.grid = undefined;
         }
       }
@@ -241,40 +245,40 @@ export class OrDashboardPreview extends OrElement {
         this.rerenderActive = true;
         await this.updateComplete;
         await this.waitUntil(() => !this.rerenderActive);
-        gridElement = this.shadowRoot?.getElementById('gridElement');
+        gridElement = this.shadowRoot?.getElementById("gridElement");
         this.grid = undefined;
       }
       this.activePreset = newPreset;
 
       // If grid got reset, setup the ResizeObserver again.
       if (this.grid == null) {
-        this.setupResizeObserver(this.shadowRoot?.querySelector('.maingrid'));
+        this.setupResizeObserver(this.shadowRoot?.querySelector(".maingrid"));
       }
 
-      gridElement.style.maxWidth = this.template.maxScreenWidth + 'px';
+      gridElement.style.maxWidth = this.template.maxScreenWidth + "px";
 
       const wrap = this.activePreset?.scalingPreset === DashboardScalingPreset.WRAP_TO_SINGLE_COLUMN;
       this.grid = GridStack.init(
         {
           acceptWidgets: this.editMode,
           animate: true,
-          cellHeight: wrap ? width / (this.template?.columns ? this.template.columns / 4 : 2) : 'initial',
+          cellHeight: wrap ? width / (this.template?.columns ? this.template.columns / 4 : 2) : "initial",
           column: this.template?.columns,
           columnOpts: wrap
             ? { breakpoints: [{ w: this.activePreset?.breakpoint ?? 768, c: 1 }], columnMax: this.template?.columns }
             : undefined,
           draggable: {
-            appendTo: 'parent', // Required to work, seems to be Shadow DOM related.
+            appendTo: "parent", // Required to work, seems to be Shadow DOM related.
           },
           float: true,
           margin: 5,
           resizable: {
-            handles: 'all',
+            handles: "all",
           },
           staticGrid: wrap ? true : !this.editMode,
           styleInHead: false,
         },
-        gridElement,
+        gridElement
       );
 
       gridElement.style.backgroundSize = `${this.grid.cellWidth()}px ${this.grid.getCellHeight()}px`;
@@ -282,11 +286,11 @@ export class OrDashboardPreview extends OrElement {
       // When an item gets dropped ontop of the grid. GridStack docs say:
       // "called when an item has been dropped and accepted over a grid. If the item came from another grid, the
       // previous widget node info will also be sent (but dom item long gone)."
-      this.grid.on('dropped', (event, prevWidget, newWidget) => this.onWidgetDrop(event, prevWidget, newWidget));
-      this.grid.on('change', (_event, items) => {
+      this.grid.on("dropped", (event, prevWidget, newWidget) => this.onWidgetDrop(event, prevWidget, newWidget));
+      this.grid.on("change", (_event, items) => {
         if (this.template != null && this.template.widgets != null) {
-          items.forEach(node => {
-            const foundWidget = this.template?.widgets?.find(widget => widget.gridItem?.id === node.id);
+          items.forEach((node) => {
+            const foundWidget = this.template?.widgets?.find((widget) => widget.gridItem?.id === node.id);
             if (foundWidget) {
               foundWidget.gridItem.x = node.x;
               foundWidget.gridItem.y = node.y;
@@ -294,13 +298,13 @@ export class OrDashboardPreview extends OrElement {
               foundWidget.gridItem.h = node.h;
             }
           });
-          this.dispatchEvent(new CustomEvent('changed', { detail: { template: this.template } }));
+          this.dispatchEvent(new CustomEvent("changed", { detail: { template: this.template } }));
         }
       });
-      this.grid.on('resizestart', () => {
+      this.grid.on("resizestart", () => {
         this.latestDragWidgetStart = new Date();
       });
-      this.grid.on('resizestop', () => {
+      this.grid.on("resizestop", () => {
         setTimeout(() => {
           this.latestDragWidgetStart = undefined;
         }, REDRAW_DELAY_MS);
@@ -314,7 +318,7 @@ export class OrDashboardPreview extends OrElement {
   }
 
   refreshWidgets(force = false) {
-    this.grid?.getGridItems().forEach(gridItem => {
+    this.grid?.getGridItems().forEach((gridItem) => {
       gridItem.querySelector(OrDashboardWidgetContainer.tagName)?.refreshContent(force);
     });
   }
@@ -322,20 +326,20 @@ export class OrDashboardPreview extends OrElement {
   selectGridItem(gridItem) {
     if (this.grid != null) {
       this.deselectGridItems(this.grid.getGridItems()); // deselecting all other items
-      gridItem.querySelectorAll('.grid-stack-item-content').forEach(item => {
-        item.classList.add('grid-stack-item-content__active'); // Apply active CSS class
+      gridItem.querySelectorAll(".grid-stack-item-content").forEach((item) => {
+        item.classList.add("grid-stack-item-content__active"); // Apply active CSS class
       });
     }
   }
 
   deselectGridItem(gridItem) {
-    gridItem.querySelectorAll('.grid-stack-item-content').forEach(item => {
-      item.classList.remove('grid-stack-item-content__active'); // Remove active CSS class
+    gridItem.querySelectorAll(".grid-stack-item-content").forEach((item) => {
+      item.classList.remove("grid-stack-item-content__active"); // Remove active CSS class
     });
   }
 
   deselectGridItems(gridItems) {
-    gridItems.forEach(item => this.deselectGridItem(item));
+    gridItems.forEach((item) => this.deselectGridItem(item));
   }
 
   onGridItemClick(gridItem) {
@@ -343,7 +347,7 @@ export class OrDashboardPreview extends OrElement {
       if (!gridItem) {
         this.selectedWidget = undefined;
       } else if (this.selectedWidget?.gridItem?.id !== gridItem.id) {
-        this.selectedWidget = this.template?.widgets?.find(widget => widget.gridItem?.id === gridItem.id);
+        this.selectedWidget = this.template?.widgets?.find((widget) => widget.gridItem?.id === gridItem.id);
       }
     }
   }
@@ -356,8 +360,8 @@ export class OrDashboardPreview extends OrElement {
     try {
       // to correct the list of gridItems each render (Hopefully temporarily since it's quite compute heavy)
       if (this.grid?.el && this.grid.getGridItems()) {
-        this.grid.getGridItems().forEach(gridItem => {
-          if (this.template?.widgets?.find(widget => widget.id === gridItem.id) === undefined) {
+        this.grid.getGridItems().forEach((gridItem) => {
+          if (this.template?.widgets?.find((widget) => widget.id === gridItem.id) === undefined) {
             this.grid.removeWidget(gridItem);
           }
         });
@@ -367,59 +371,89 @@ export class OrDashboardPreview extends OrElement {
     }
 
     return html`
-      <div id="buildingArea" style="display: flex; flex-direction: column; height: 100%; position: relative;"
-        @click=${event => {
-          if (event.composedPath()[1]?.id === 'buildingArea') this.onGridItemClick(undefined);
-        }}>
-        ${this.rerenderActive
-          ? html`
-            <div id="container" style="justify-content: center; align-items: center;">
-              <span><or-translate value="dashboard.renderingGrid"></or-translate></span>
-            </div>`
-          : html`
-            <div id="container" style="justify-content: center; position: relative;">
-              ${when(this.isLoading, () => html`
-                <div style="position: absolute; z-index: 3; height: 100%; display: flex; align-items: center;">
-                  <or-loading-indicator></or-loading-indicator>
-                </div>`)}
-              ${when(this.editMode && !this.template?.widgets?.length, () => html`
-                <div id="empty-hint"><span><or-translate value="report.dropWidgetsHere"></or-translate></span></div>`)}
-              <!-- The grid itself. Will also show during isLoading, but will be invisible through CSS -->
-              <div class="maingridContainer__fullscreen" style=${this.isLoading ? 'visibility: hidden;' : ''}>
-                <div class="maingrid maingrid__fullscreen"
-                  style="visibility: ${this.isPreviewVisible() ? 'visible' : 'hidden'};"
-                  @click=${event => {
-                    if (event.composedPath()[0]?.id === 'gridElement') this.onGridItemClick(undefined);
-                  }}>
-                  ${guard([this.editMode, this.template], () => html`
-                    <!-- Gridstack element on which the Grid will be rendered -->
-                    <div id="gridElement" class="grid-stack ${this.editMode ? 'grid-element' : ''}"
-                      style="margin: auto;">
-                      ${this.template?.widgets
-                        ? repeat(this.template.widgets, item => item.id, widget => html`
-                          <div class="grid-stack-item" id=${widget.id}
-                            gs-id=${widget.gridItem?.id}
-                            gs-x=${widget.gridItem?.x}
-                            gs-y=${widget.gridItem?.y}
-                            gs-w=${widget.gridItem?.w}
-                            gs-h=${widget.gridItem?.h}
-                            gs-min-w=${widget.gridItem?.minW}
-                            gs-min-h=${widget.gridItem?.minH}
-                            @click=${() => this.onGridItemClick(widget.gridItem)}>
-                            <div class="grid-stack-item-content" style="display: flex;">
-                              <or-dashboard-widget-container
-                                .widget=${widget}
-                                .editMode=${this.editMode}
-                                .tools=${this.toolsFor?.(widget)}
-                                style="width: 100%; height: auto; border-radius: 4px;"
-                              ></or-dashboard-widget-container>
-                            </div>
-                          </div>`)
-                        : undefined}
-                    </div>`)}
+      <div
+        id="buildingArea"
+        style="display: flex; flex-direction: column; height: 100%; position: relative;"
+        @click=${(event) => {
+          if (event.composedPath()[1]?.id === "buildingArea") this.onGridItemClick(undefined);
+        }}
+      >
+        ${
+          this.rerenderActive
+            ? html` <div id="container" style="justify-content: center; align-items: center;">
+                <span><or-translate value="dashboard.renderingGrid"></or-translate></span>
+              </div>`
+            : html` <div id="container" style="justify-content: center; position: relative;">
+                ${when(
+                  this.isLoading,
+                  () =>
+                    html` <div
+                      style="position: absolute; z-index: 3; height: 100%; display: flex; align-items: center;"
+                    >
+                      <or-loading-indicator></or-loading-indicator>
+                    </div>`
+                )}
+                ${when(
+                  this.editMode && !this.template?.widgets?.length,
+                  () =>
+                    html` <div id="empty-hint">
+                      <span><or-translate value="report.dropWidgetsHere"></or-translate></span>
+                    </div>`
+                )}
+                <!-- The grid itself. Will also show during isLoading, but will be invisible through CSS -->
+                <div class="maingridContainer__fullscreen" style=${this.isLoading ? "visibility: hidden;" : ""}>
+                  <div
+                    class="maingrid maingrid__fullscreen"
+                    style="visibility: ${this.isPreviewVisible() ? "visible" : "hidden"};"
+                    @click=${(event) => {
+                      if (event.composedPath()[0]?.id === "gridElement") this.onGridItemClick(undefined);
+                    }}
+                  >
+                    ${guard(
+                      [this.editMode, this.template],
+                      () =>
+                        html` <!-- Gridstack element on which the Grid will be rendered -->
+                          <div
+                            id="gridElement"
+                            class="grid-stack ${this.editMode ? "grid-element" : ""}"
+                            style="margin: auto;"
+                          >
+                            ${
+                              this.template?.widgets
+                                ? repeat(
+                                    this.template.widgets,
+                                    (item) => item.id,
+                                    (widget) =>
+                                      html` <div
+                                        class="grid-stack-item"
+                                        id=${widget.id}
+                                        gs-id=${widget.gridItem?.id}
+                                        gs-x=${widget.gridItem?.x}
+                                        gs-y=${widget.gridItem?.y}
+                                        gs-w=${widget.gridItem?.w}
+                                        gs-h=${widget.gridItem?.h}
+                                        gs-min-w=${widget.gridItem?.minW}
+                                        gs-min-h=${widget.gridItem?.minH}
+                                        @click=${() => this.onGridItemClick(widget.gridItem)}
+                                      >
+                                        <div class="grid-stack-item-content" style="display: flex;">
+                                          <or-dashboard-widget-container
+                                            .widget=${widget}
+                                            .editMode=${this.editMode}
+                                            .tools=${this.toolsFor?.(widget)}
+                                            style="width: 100%; height: auto; border-radius: 4px;"
+                                          ></or-dashboard-widget-container>
+                                        </div>
+                                      </div>`
+                                  )
+                                : undefined
+                            }
+                          </div>`
+                    )}
+                  </div>
                 </div>
-              </div>
-            </div>`}
+              </div>`
+        }
       </div>
     `;
   }
@@ -433,7 +467,7 @@ export class OrDashboardPreview extends OrElement {
   setupResizeObserver(element) {
     this.resizeObserver?.disconnect();
     let timer;
-    this.resizeObserver = new ResizeObserver(entries => {
+    this.resizeObserver = new ResizeObserver((entries) => {
       clearTimeout(timer);
       timer = setTimeout(() => this.resizeObserverCallback(entries), REDRAW_DELAY_MS);
     });
@@ -456,20 +490,20 @@ export class OrDashboardPreview extends OrElement {
 
   processTemplateChanges(changes) {
     // If only columns property changed, change columns through the framework and then recreate grid.
-    if (changes.changedKeys.length === 1 && changes.changedKeys.includes('columns') && this.grid) {
+    if (changes.changedKeys.length === 1 && changes.changedKeys.includes("columns") && this.grid) {
       this.grid.column(changes.newValue.columns);
-      const gridElement = this.shadowRoot?.getElementById('gridElement');
+      const gridElement = this.shadowRoot?.getElementById("gridElement");
       gridElement.style.backgroundSize = `${this.grid.cellWidth()}px ${this.grid.getCellHeight()}px`;
       this.setupGrid(true, false);
     } else if (changes.changedKeys.length > 1) {
       // If multiple properties changed, just force rerender all of it.
       this.setupGrid(true, true);
-    } else if (changes.changedKeys.includes('widgets')) {
+    } else if (changes.changedKeys.includes("widgets")) {
       // On widgets change, check whether they are programmatically added to GridStack. If not, adding them.
       if (this.grid?.el != null) {
         let amountAdded = 0;
-        this.grid.getGridItems().forEach(gridElement => {
-          if (!gridElement.classList.contains('ui-draggable')) {
+        this.grid.getGridItems().forEach((gridElement) => {
+          if (!gridElement.classList.contains("ui-draggable")) {
             this.grid.makeWidget(gridElement);
             amountAdded++;
           }
@@ -479,14 +513,14 @@ export class OrDashboardPreview extends OrElement {
           this.setupGrid(false, false);
         }
       }
-    } else if (changes.changedKeys.includes('screenPresets')) {
+    } else if (changes.changedKeys.includes("screenPresets")) {
       this.setupGrid(true, true);
     }
   }
 
   // Wait until function that waits until a boolean returns differently
   waitUntil(conditionFunction) {
-    const poll = resolve => {
+    const poll = (resolve) => {
       if (conditionFunction()) resolve();
       else setTimeout(() => poll(resolve), POLL_MS);
     };
@@ -500,11 +534,11 @@ export class OrDashboardPreview extends OrElement {
     // When a "Widget Card" gets dropped onto the grid, we create a new widget on those coordinates.
     if (this.grid && newWidget) {
       this.grid.removeWidget(newWidget.el, true, false); // Removes dragged widget first
-      WidgetService.placeNew(newWidget.widgetTypeId, newWidget.x, newWidget.y).then(widget => {
-        this.dispatchEvent(new CustomEvent('created', { detail: widget }));
+      WidgetService.placeNew(newWidget.widgetTypeId, newWidget.x, newWidget.y).then((widget) => {
+        this.dispatchEvent(new CustomEvent("created", { detail: widget }));
       });
     }
   }
 }
 
-customElements.define('or-dashboard-preview', OrDashboardPreview);
+customElements.define("or-dashboard-preview", OrDashboardPreview);

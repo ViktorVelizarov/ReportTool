@@ -5,16 +5,19 @@
  * now.
  */
 
-import { ReportContext } from '../../data/report-context.js';
+import { ReportContext } from "../../data/report-context.js";
 import {
-  addToDate, getDefaultTimePrefixOptions, getDefaultTimeWindowOptions, getTimeSelectionDates,
-} from '../../data/time-window.js';
+  addToDate,
+  getDefaultTimePrefixOptions,
+  getDefaultTimeWindowOptions,
+  getTimeSelectionDates,
+} from "../../data/time-window.js";
 
-const KPI_PERIOD_UNITS = { hour: 'hours', day: 'days', week: 'weeks', month: 'months', year: 'years' };
+const KPI_PERIOD_UNITS = { hour: "hours", day: "days", week: "weeks", month: "months", year: "years" };
 
 /** Splits a key such as "last7Days" into its prefix ("last") and window key ("7Days"); the first ones when unknown. */
 export function splitPresetKey(key, prefixes, windows = getDefaultTimeWindowOptions()) {
-  const prefix = prefixes.find(candidate => key?.startsWith(candidate)) ?? prefixes[0];
+  const prefix = prefixes.find((candidate) => key?.startsWith(candidate)) ?? prefixes[0];
   const windowKey = key?.slice(prefix.length);
   return { prefix, windowKey: windows.has(windowKey) ? windowKey : [...windows.keys()][0] };
 }
@@ -32,8 +35,8 @@ export function followedTimeframe({ followReportPeriod }, context = ReportContex
 /** [from, to] in milliseconds for a widget: the time frame of the report, or the window of the widget itself. */
 function widgetRange({ followReportPeriod, prefix, windowKey, windows }, context = ReportContext) {
   const followed = followedTimeframe({ followReportPeriod }, context);
-  if (followed) return followed.map(date => date.getTime());
-  return getTimeSelectionDates(prefix, windowKey, context.now(), windows).map(date => date.getTime());
+  if (followed) return followed.map((date) => date.getTime());
+  return getTimeSelectionDates(prefix, windowKey, context.now(), windows).map((date) => date.getTime());
 }
 
 /**
@@ -43,17 +46,23 @@ function widgetRange({ followReportPeriod, prefix, windowKey, windows }, context
 export function configRange(widgetTypeId, config, context = ReportContext) {
   const { followReportPeriod } = config;
   switch (widgetTypeId) {
-    case 'linechart': {
+    case "linechart": {
       const { prefix, windowKey } = splitPresetKey(config.defaultTimePresetKey, getDefaultTimePrefixOptions());
       return widgetRange({ followReportPeriod, prefix, windowKey }, context);
     }
-    case 'barchart':
-      return widgetRange({
-        followReportPeriod, prefix: config.defaultTimePrefixKey, windowKey: config.defaultTimeWindowKey,
-      }, context);
-    case 'kpi': { // the period before now, as in OpenRemote: it does not follow the report
+    case "barchart":
+      return widgetRange(
+        {
+          followReportPeriod,
+          prefix: config.defaultTimePrefixKey,
+          windowKey: config.defaultTimeWindowKey,
+        },
+        context
+      );
+    case "kpi": {
+      // the period before now, as in OpenRemote: it does not follow the report
       const now = context.now();
-      return [addToDate(now, KPI_PERIOD_UNITS[config.period] ?? 'days', -1).getTime(), now.getTime()];
+      return [addToDate(now, KPI_PERIOD_UNITS[config.period] ?? "days", -1).getTime(), now.getTime()];
     }
     default:
       return undefined;

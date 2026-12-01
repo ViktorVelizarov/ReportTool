@@ -1,17 +1,17 @@
 /** Tiny helpers to build DOM and SVG without innerHTML (so nothing typed by the user is ever parsed as markup). */
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const PROPERTIES = new Set(['value', 'checked', 'disabled', 'selected']);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const PROPERTIES = new Set(["value", "checked", "disabled", "selected"]);
 
 function applyProps(el, props) {
   for (const [key, value] of Object.entries(props ?? {})) {
     if (value == null || value === false) continue;
-    if (key.startsWith('on') && typeof value === 'function') {
+    if (key.startsWith("on") && typeof value === "function") {
       el.addEventListener(key.slice(2).toLowerCase(), value);
     } else if (PROPERTIES.has(key)) {
       el[key] = value;
     } else {
-      el.setAttribute(key, value === true ? '' : value);
+      el.setAttribute(key, value === true ? "" : value);
     }
   }
 }
@@ -54,22 +54,22 @@ export function replaceChildren(el, ...children) {
  */
 export function keepFocus(container, render, instead) {
   const active = document.activeElement;
-  const inside = container.contains(active) && active.matches(':focus-visible');
-  const focusKey = inside ? active.closest('[data-focus]')?.dataset.focus : undefined;
-  const rowKey = inside ? active.closest('[data-row]')?.dataset.row : undefined;
+  const inside = container.contains(active) && active.matches(":focus-visible");
+  const focusKey = inside ? active.closest("[data-focus]")?.dataset.focus : undefined;
+  const rowKey = inside ? active.closest("[data-row]")?.dataset.row : undefined;
   render();
   if (!focusKey) return;
-  const enabled = ':not(:disabled, [disabled])';
+  const enabled = ":not(:disabled, [disabled])";
   const sameElement = container.querySelector(`[data-focus="${CSS.escape(focusKey)}"]${enabled}`);
   const insteadElement = instead && container.querySelector(instead);
-  const rowControl = `[data-row="${CSS.escape(rowKey ?? '')}"] :is(button, select, or-vaadin-button)${enabled}`;
+  const rowControl = `[data-row="${CSS.escape(rowKey ?? "")}"] :is(button, select, or-vaadin-button)${enabled}`;
   (sameElement ?? insteadElement ?? (rowKey && container.querySelector(rowControl)))?.focus();
 }
 
 /** Wraps a render function so it only runs when the key of the state it depends on changes. */
 export function onChange(keyOf, render) {
   let last;
-  return state => {
+  return (state) => {
     const key = keyOf(state);
     if (key === last) return;
     last = key;

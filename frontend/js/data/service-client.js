@@ -15,7 +15,7 @@ export const ServiceClient = {
    * default when none are given), or undefined for none. The login of the page sets it (js/data/login.js), and the
    * page that the service prints for a PDF to the token that the service gives it.
    */
-  authorization: async _validForSeconds => undefined,
+  authorization: async (_validForSeconds) => undefined,
 
   /** The JSON that the service answers to a GET; parameters that are undefined are left out. */
   async getJson(path, params = {}) {
@@ -42,7 +42,7 @@ export const ServiceClient = {
    * the token of the call, in up to a minute, so the token has to be valid for longer than that.
    */
   async postForFile(path, body) {
-    return (await call(addressOf(path, {}), jsonRequest('POST', body), FILE_TOKEN_SECONDS)).blob();
+    return (await call(addressOf(path, {}), jsonRequest("POST", body), FILE_TOKEN_SECONDS)).blob();
   },
 };
 
@@ -55,7 +55,7 @@ const FILE_TOKEN_SECONDS = 70;
  * OpenRemote's proxy.
  */
 export function basePathOf(pathname) {
-  return pathname.slice(0, pathname.lastIndexOf('/'));
+  return pathname.slice(0, pathname.lastIndexOf("/"));
 }
 
 /**
@@ -63,14 +63,14 @@ export function basePathOf(pathname) {
  * query. Without a page, as in the tests, the base path is ''.
  */
 function addressOf(path, params) {
-  const base = globalThis.location ? basePathOf(globalThis.location.pathname) : '';
+  const base = globalThis.location ? basePathOf(globalThis.location.pathname) : "";
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined)).toString();
   return query ? `${base}${path}?${query}` : `${base}${path}`;
 }
 
 const jsonRequest = (method, body) => ({
   method,
-  headers: { 'Content-Type': 'application/json' },
+  headers: { "Content-Type": "application/json" },
   body: JSON.stringify(body),
 });
 
@@ -86,9 +86,11 @@ async function call(address, init, tokenSeconds) {
   try {
     response = await ServiceClient.fetch(address, request);
   } catch (error) {
-    throw new Error(error?.name === 'TimeoutError'
-      ? 'The report service did not answer in time'
-      : 'The report service cannot be reached');
+    throw new Error(
+      error?.name === "TimeoutError"
+        ? "The report service did not answer in time"
+        : "The report service cannot be reached"
+    );
   }
   if (!response.ok) throw await refusal(response);
   return response;

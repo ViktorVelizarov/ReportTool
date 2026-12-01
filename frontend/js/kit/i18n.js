@@ -4,11 +4,11 @@
  * for texts with i18next.t, as in OpenRemote.
  */
 
-import { i18next } from '../../vendor/or-vaadin.js';
-import { EN } from './texts.js';
+import { i18next } from "../../vendor/or-vaadin.js";
+import { EN } from "./texts.js";
 
 i18next.init({
-  lng: 'en',
+  lng: "en",
   initAsync: false, // the texts are here already, so the first one can be asked for at once
   keySeparator: false, // the keys of texts.js are flat: 'dashboard.faint' is one key
   nsSeparator: false,

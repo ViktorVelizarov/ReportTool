@@ -25,18 +25,23 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Drives Playwright's Chromium, so these tests are skipped on a machine where it is not installed
- * ({@code ./gradlew installBrowser}). They open small pages of their own that play the part of {@code render.html},
- * which is tested together with the real web interface in {@code ReportServiceTest}.
+ * ({@code ./gradlew installBrowser}). They open small pages of their own that play the part of
+ * {@code render.html}, which is tested together with the real web interface in {@code
+ * ReportServiceTest}.
  */
 class ChromiumPdfRendererTest {
 
-    private static final boolean INSTALLED = ChromiumPdfRenderer.isInstalled();
-    private static final String NOT_INSTALLED = "needs Playwright's Chromium: ./gradlew installBrowser";
+  private static final boolean INSTALLED = ChromiumPdfRenderer.isInstalled();
+  private static final String NOT_INSTALLED =
+      "needs Playwright's Chromium: ./gradlew installBrowser";
 
-    private static final JsonNode REPORT = report();
+  private static final JsonNode REPORT = report();
 
-    /** Says what it was given in its error, which is the way for a page to tell a test what it saw. */
-    private static final String ECHO = """
+  /**
+   * Says what it was given in its error, which is the way for a page to tell a test what it saw.
+   */
+  private static final String ECHO =
+      """
             <!doctype html><title>t</title>
             <script>
               const request = window.reportRenderRequest;
@@ -51,8 +56,12 @@ class ChromiumPdfRendererTest {
               }) };
             </script>""";
 
-    /** A page of 3000 pixels, which is printed at half its size: the paper then holds 1436 pixels of it. */
-    private static final String TALL = """
+  /**
+   * A page of 3000 pixels, which is printed at half its size: the paper then holds 1436 pixels of
+   * it.
+   */
+  private static final String TALL =
+      """
             <!doctype html><title>t</title>
             <style>@page { size: A4 landscape; margin: 10mm; } body { margin: 0; } div { height: 3000px; }</style>
             <div>tall</div>
@@ -61,122 +70,164 @@ class ChromiumPdfRendererTest {
               window.reportRenderResult = { scale: 0.5 };
             </script>""";
 
-    private static final String NEVER_DRAWN = "<!doctype html><title>t</title><p>no answer";
+  private static final String NEVER_DRAWN = "<!doctype html><title>t</title><p>no answer";
 
-    private static JsonNode report() {
-        try {
-            return Json.read("{\"name\":\"Weekly report\",\"template\":{\"id\":\"t-1\"}}"
-                    .getBytes(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            throw new AssertionError(e);
-        }
+  private static JsonNode report() {
+    try {
+      return Json.read(
+          "{\"name\":\"Weekly report\",\"template\":{\"id\":\"t-1\"}}"
+              .getBytes(StandardCharsets.UTF_8));
+    } catch (IOException e) {
+      throw new AssertionError(e);
     }
+  }
 
-    /** A renderer that opens the page of the test server, and gives up after the seconds. */
-    private static ChromiumPdfRenderer renderer(TestServer page, int seconds) {
-        return new ChromiumPdfRenderer(page.url(), false, Duration.ofSeconds(seconds), Map.of());
+  /** A renderer that opens the page of the test server, and gives up after the seconds. */
+  private static ChromiumPdfRenderer renderer(TestServer page, int seconds) {
+    return new ChromiumPdfRenderer(page.url(), false, Duration.ofSeconds(seconds), Map.of());
+  }
+
+  private static TestServer serving(String html) throws IOException {
+    return new TestServer(
+        server ->
+            server.createContext(
+                "/render.html",
+                exchange -> {
+                  byte[] body = html.getBytes(StandardCharsets.UTF_8);
+                  exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+                  exchange.sendResponseHeaders(200, body.length);
+                  exchange.getResponseBody().write(body);
+                  exchange.close();
+                }));
+  }
+
+  /**
+   * The profiles that Playwright makes for its browsers, in the temporary folder of its Node.js
+   * driver.
+   */
+  private static Set<String> profiles() throws IOException {
+    boolean windows = System.getProperty("os.name").startsWith("Windows");
+    String temp = System.getenv(windows ? "TEMP" : "TMPDIR");
+    Set<String> names = new TreeSet<>();
+    try (DirectoryStream<Path> found =
+        Files.newDirectoryStream(
+            Path.of(temp != null ? temp : System.getProperty("java.io.tmpdir")),
+            "playwright_chromiumdev_profile-*")) {
+      found.forEach(path -> names.add(path.getFileName().toString()));
     }
+    return names;
+  }
 
-    private static TestServer serving(String html) throws IOException {
-        return new TestServer(server -> server.createContext("/render.html", exchange -> {
-            byte[] body = html.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
-            exchange.sendResponseHeaders(200, body.length);
-            exchange.getResponseBody().write(body);
-            exchange.close();
-        }));
+  @Test
+  void printsThePageAtTheScaleThatThePageAsksForAndLeavesNothingBehind() throws Exception {
+    assumeTrue(INSTALLED, NOT_INSTALLED);
+    Set<String> before = profiles();
+
+    try (TestServer page = serving(TALL)) {
+      byte[] pdf = renderer(page, 30).render("master", 1280, REPORT, null);
+
+      assertTrue(Pdfs.isPdf(pdf));
+      assertEquals(3, Pdfs.pageCount(pdf), "2 pages if it were printed at its own size");
+      assertEquals("Weekly report", Pdfs.title(pdf));
     }
+    assertEquals(before, profiles(), "the profile of the browser is removed");
+  }
 
-    /** The profiles that Playwright makes for its browsers, in the temporary folder of its Node.js driver. */
-    private static Set<String> profiles() throws IOException {
-        boolean windows = System.getProperty("os.name").startsWith("Windows");
-        String temp = System.getenv(windows ? "TEMP" : "TMPDIR");
-        Set<String> names = new TreeSet<>();
-        try (DirectoryStream<Path> found = Files.newDirectoryStream(
-                Path.of(temp != null ? temp : System.getProperty("java.io.tmpdir")),
-                "playwright_chromiumdev_profile-*")) {
-            found.forEach(path -> names.add(path.getFileName().toString()));
-        }
-        return names;
+  @Test
+  void opensThePageOfTheRealmWithTheReportInAWindowAsWideAsTheLayoutWithTheRulesForPrint()
+      throws Exception {
+    assumeTrue(INSTALLED, NOT_INSTALLED);
+
+    try (TestServer page = serving(ECHO)) {
+      ApiException e =
+          assertThrows(
+              ApiException.class,
+              () -> renderer(page, 30).render("manufacturer", 1000, REPORT, null));
+
+      assertEquals(502, e.status());
+      String seen = e.getMessage();
+      assertTrue(
+          seen.startsWith("The PDF could not be made: The report could not be drawn: "), seen);
+      for (String expected :
+          new String[] {
+            "\"width\":1000",
+            "\"innerWidth\":1000",
+            "\"name\":\"Weekly report\"",
+            "\"template\":\"t-1\"",
+            "\"print\":true",
+            "\"search\":\"?realm=manufacturer\""
+          }) {
+        assertTrue(seen.contains(expected), expected + " in " + seen);
+      }
     }
+  }
 
-    @Test
-    void printsThePageAtTheScaleThatThePageAsksForAndLeavesNothingBehind() throws Exception {
-        assumeTrue(INSTALLED, NOT_INSTALLED);
-        Set<String> before = profiles();
+  @Test
+  void givesThePageTheTokenOfTheUserToSendWithItsCallsWhenThereIsOne() throws Exception {
+    assumeTrue(INSTALLED, NOT_INSTALLED);
 
-        try (TestServer page = serving(TALL)) {
-            byte[] pdf = renderer(page, 30).render("master", 1280, REPORT, null);
+    try (TestServer page = serving(ECHO)) {
+      String withToken =
+          assertThrows(
+                  ApiException.class,
+                  () -> renderer(page, 30).render("master", 1280, REPORT, "user-token"))
+              .getMessage();
+      String without =
+          assertThrows(
+                  ApiException.class, () -> renderer(page, 30).render("master", 1280, REPORT, null))
+              .getMessage();
 
-            assertTrue(Pdfs.isPdf(pdf));
-            assertEquals(3, Pdfs.pageCount(pdf), "2 pages if it were printed at its own size");
-            assertEquals("Weekly report", Pdfs.title(pdf));
-        }
-        assertEquals(before, profiles(), "the profile of the browser is removed");
+      assertTrue(withToken.contains("\"token\":\"user-token\""), withToken);
+      assertTrue(without.contains("\"token\":null"), without);
     }
+  }
 
-    @Test
-    void opensThePageOfTheRealmWithTheReportInAWindowAsWideAsTheLayoutWithTheRulesForPrint() throws Exception {
-        assumeTrue(INSTALLED, NOT_INSTALLED);
+  @Test
+  void givesUpOnAPageThatIsNeverDrawn() throws Exception {
+    assumeTrue(INSTALLED, NOT_INSTALLED);
+    Set<String> before = profiles();
 
-        try (TestServer page = serving(ECHO)) {
-            ApiException e = assertThrows(ApiException.class,
-                    () -> renderer(page, 30).render("manufacturer", 1000, REPORT, null));
+    try (TestServer page = serving(NEVER_DRAWN)) {
+      ApiException e =
+          assertThrows(
+              ApiException.class, () -> renderer(page, 5).render("master", 1280, REPORT, null));
 
-            assertEquals(502, e.status());
-            String seen = e.getMessage();
-            assertTrue(seen.startsWith("The PDF could not be made: The report could not be drawn: "), seen);
-            for (String expected : new String[] {
-                "\"width\":1000", "\"innerWidth\":1000", "\"name\":\"Weekly report\"", "\"template\":\"t-1\"",
-                "\"print\":true", "\"search\":\"?realm=manufacturer\""}) {
-                assertTrue(seen.contains(expected), expected + " in " + seen);
-            }
-        }
+      assertEquals(502, e.status());
+      assertTrue(e.getMessage().contains("not drawn in time"), e.getMessage());
     }
+    assertEquals(before, profiles(), "the browser is ended and its profile removed");
+  }
 
-    @Test
-    void givesThePageTheTokenOfTheUserToSendWithItsCallsWhenThereIsOne() throws Exception {
-        assumeTrue(INSTALLED, NOT_INSTALLED);
+  @Test
+  void saysSoWhenTheBrowserIsNotThere(@TempDir Path folder) throws IOException {
+    Path browsers = Files.createDirectory(folder.resolve("browsers"));
+    // Playwright makes the profile of the browser before it finds that the browser is missing, and
+    // leaves it
+    String temp = Files.createDirectory(folder.resolve("temp")).toString();
+    ChromiumPdfRenderer renderer =
+        new ChromiumPdfRenderer(
+            "http://127.0.0.1:1",
+            false,
+            Duration.ofSeconds(30),
+            Map.of(
+                "PLAYWRIGHT_BROWSERS_PATH",
+                browsers.toString(),
+                "TEMP",
+                temp,
+                "TMP",
+                temp,
+                "TMPDIR",
+                temp));
 
-        try (TestServer page = serving(ECHO)) {
-            String withToken = assertThrows(ApiException.class,
-                    () -> renderer(page, 30).render("master", 1280, REPORT, "user-token")).getMessage();
-            String without = assertThrows(ApiException.class,
-                    () -> renderer(page, 30).render("master", 1280, REPORT, null)).getMessage();
+    ApiException e =
+        assertThrows(ApiException.class, () -> renderer.render("master", 1280, REPORT, null));
 
-            assertTrue(withToken.contains("\"token\":\"user-token\""), withToken);
-            assertTrue(without.contains("\"token\":null"), without);
-        }
-    }
-
-    @Test
-    void givesUpOnAPageThatIsNeverDrawn() throws Exception {
-        assumeTrue(INSTALLED, NOT_INSTALLED);
-        Set<String> before = profiles();
-
-        try (TestServer page = serving(NEVER_DRAWN)) {
-            ApiException e =
-                    assertThrows(ApiException.class, () -> renderer(page, 5).render("master", 1280, REPORT, null));
-
-            assertEquals(502, e.status());
-            assertTrue(e.getMessage().contains("not drawn in time"), e.getMessage());
-        }
-        assertEquals(before, profiles(), "the browser is ended and its profile removed");
-    }
-
-    @Test
-    void saysSoWhenTheBrowserIsNotThere(@TempDir Path folder) throws IOException {
-        Path browsers = Files.createDirectory(folder.resolve("browsers"));
-        // Playwright makes the profile of the browser before it finds that the browser is missing, and leaves it
-        String temp = Files.createDirectory(folder.resolve("temp")).toString();
-        ChromiumPdfRenderer renderer = new ChromiumPdfRenderer("http://127.0.0.1:1", false, Duration.ofSeconds(30),
-                Map.of("PLAYWRIGHT_BROWSERS_PATH", browsers.toString(), "TEMP", temp, "TMP", temp, "TMPDIR", temp));
-
-        ApiException e = assertThrows(ApiException.class, () -> renderer.render("master", 1280, REPORT, null));
-
-        assertEquals(502, e.status());
-        assertTrue(e.getMessage().startsWith("The PDF could not be made: Executable doesn't exist at "),
-                e.getMessage());
-        assertFalse(e.getMessage().contains("\n"), "one line, without Playwright's advice and log: " + e.getMessage());
-    }
+    assertEquals(502, e.status());
+    assertTrue(
+        e.getMessage().startsWith("The PDF could not be made: Executable doesn't exist at "),
+        e.getMessage());
+    assertFalse(
+        e.getMessage().contains("\n"),
+        "one line, without Playwright's advice and log: " + e.getMessage());
+  }
 }
