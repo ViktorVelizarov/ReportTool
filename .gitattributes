@@ -1,0 +1,4 @@
+# Shell scripts and the Gradle wrapper run on Linux (in CI and in the Docker image), so every checkout gives them LF
+# line endings, also on Windows
+*.sh text eol=lf
+report-service/gradlew text eol=lf
