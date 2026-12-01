@@ -8,7 +8,7 @@
 # Only the files that Dockerfile.dockerignore lets in are sent to the build, so the .env file with the secrets never is.
 
 # --- Build: the service with the web interface inside it, as ./gradlew installDist makes it ---------------------------
-FROM eclipse-temurin:21-jdk-noble AS build
+FROM eclipse-temurin:24-jdk-noble AS build
 
 WORKDIR /src/report-service
 COPY report-service/gradlew report-service/settings.gradle report-service/build.gradle ./
@@ -29,7 +29,7 @@ RUN --mount=type=cache,target=/root/.gradle \
  && mv build/install/report-service/lib /out/libs
 
 # --- Run -------------------------------------------------------------------------------------------------------------
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:24-jre-noble
 
 LABEL org.opencontainers.image.title="Report Studio" \
       org.opencontainers.image.description="Reports of OpenRemote data, an external service of the OpenRemote Manager" \
