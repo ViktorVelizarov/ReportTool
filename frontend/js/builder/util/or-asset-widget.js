@@ -5,10 +5,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { showSnackbar } from '../../../vendor/or-mwc.js';
-import { AssetService } from '../../data/asset-service.js';
-import { OrWidget } from './or-widget.js';
-import { WidgetSettings } from './widget-settings.js';
+import { showSnackbar } from "../../../vendor/or-mwc.js";
+import { AssetService } from "../../data/asset-service.js";
+import { OrWidget } from "./or-widget.js";
+import { WidgetSettings } from "./widget-settings.js";
 
 /*
  * The config of a widget that shows attributes of assets has attributeRefs: [{ id: assetId, name: attributeName }],
@@ -18,8 +18,8 @@ import { WidgetSettings } from './widget-settings.js';
 /** Fetches the assets of the attribute references, with just those attributes. */
 async function fetchAssetsByAttributeRef(attributeRefs = []) {
   return fetchAssets({
-    ids: attributeRefs.map(ref => ref.id),
-    select: { attributes: attributeRefs.map(ref => ref.name) },
+    ids: attributeRefs.map((ref) => ref.id),
+    select: { attributes: attributeRefs.map((ref) => ref.name) },
   });
 }
 
@@ -29,12 +29,12 @@ async function fetchAssets(assetQuery) {
     return await AssetService.queryAssets(assetQuery);
   } catch (error) {
     console.error(error);
-    showSnackbar(undefined, 'errorOccurred');
+    showSnackbar(undefined, "errorOccurred");
     return [];
   }
 }
 
-const isAssetIdLoaded = (loadedAssets, assetId) => loadedAssets?.find(asset => asset.id === assetId) !== undefined;
+const isAssetIdLoaded = (loadedAssets, assetId) => loadedAssets?.find((asset) => asset.id === assetId) !== undefined;
 
 /**
  * The widget class for widgets that show assets: it keeps the assets and attributes it fetched, and has the methods to

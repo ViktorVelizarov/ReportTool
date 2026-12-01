@@ -5,8 +5,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { generateUniqueUUID, mergeObjects, objectsEqual } from '../../data/util.js';
-import { widgetTypes } from './widget-registry.js';
+import { generateUniqueUUID, mergeObjects, objectsEqual } from "../../data/util.js";
+import { widgetTypes } from "./widget-registry.js";
 
 export class WidgetService {
   static getManifest(widgetTypeId) {

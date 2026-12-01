@@ -30,24 +30,24 @@ deregisters on shutdown. It serves the realm of its service user or, registered 
 Settings are read from environment variables and from a `.env` file in the working directory. Environment variables
 take precedence. Copy [.env.example](.env.example) to `.env` (git-ignored) to get started.
 
-| Setting             | Default                      | Description                                                                                        |
-|---------------------|------------------------------|----------------------------------------------------------------------------------------------------|
-| `OR_CLIENT_ID`      | required                     | Service user client ID                                                                             |
-| `OR_CLIENT_SECRET`  | required                     | Service user client secret                                                                         |
-| `OR_REALM`          | `master`                     | Realm the service user belongs to                                                                  |
-| `OR_GLOBAL_SERVICE` | `false`                      | Register as a global service shown in every realm, see [Serving every realm](#serving-every-realm) |
-| `OR_MANAGER`        | `http://127.0.0.1:8080`      | Manager base URL                                                                                   |
-| `OR_KEYCLOAK`       | `http://127.0.0.1:8081/auth` | Keycloak base URL including `/auth`                                                                |
-| `PORT`              | `5000`                       | Port this service listens on                                                                       |
-| `SERVICE_URL`       | `http://localhost:{PORT}`    | The address that the manager opens the interface at, see [Web interface](#web-interface)           |
-| `FRAME_ANCESTORS`   | the address of `OR_MANAGER`  | The addresses of the manager, separated by spaces, that may show the interface in a frame, see [Web interface](#web-interface) |
-| `REPORTS_DIR`       | `data/reports`               | The folder that the saved reports are kept in, see [Saved reports](#saved-reports)                 |
-| `OR_INSECURE_TLS`   | `false`                      | Skip TLS certificate verification, also in the browser of the PDF export. **Local testing only.**  |
-| `REQUIRE_LOGIN`     | `true`                       | `false` lets every call in without a login, see [Login](#login). **Local development only.**       |
-| `AI_BASE_URL`       | none                         | Address of the API of the model that writes the text, see [AI text](#ai-text)                      |
-| `AI_MODEL`          | none                         | The name of that model, as the API knows it                                                        |
-| `AI_API_KEY`        | none                         | The key of the API. A local one needs none                                                         |
-| `AI_TIMEOUT_SECONDS`| `30`                         | How long the service waits for the model, in whole seconds                                         |
+| Setting              | Default                      | Description                                                                                                                    |
+| -------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `OR_CLIENT_ID`       | required                     | Service user client ID                                                                                                         |
+| `OR_CLIENT_SECRET`   | required                     | Service user client secret                                                                                                     |
+| `OR_REALM`           | `master`                     | Realm the service user belongs to                                                                                              |
+| `OR_GLOBAL_SERVICE`  | `false`                      | Register as a global service shown in every realm, see [Serving every realm](#serving-every-realm)                             |
+| `OR_MANAGER`         | `http://127.0.0.1:8080`      | Manager base URL                                                                                                               |
+| `OR_KEYCLOAK`        | `http://127.0.0.1:8081/auth` | Keycloak base URL including `/auth`                                                                                            |
+| `PORT`               | `5000`                       | Port this service listens on                                                                                                   |
+| `SERVICE_URL`        | `http://localhost:{PORT}`    | The address that the manager opens the interface at, see [Web interface](#web-interface)                                       |
+| `FRAME_ANCESTORS`    | the address of `OR_MANAGER`  | The addresses of the manager, separated by spaces, that may show the interface in a frame, see [Web interface](#web-interface) |
+| `REPORTS_DIR`        | `data/reports`               | The folder that the saved reports are kept in, see [Saved reports](#saved-reports)                                             |
+| `OR_INSECURE_TLS`    | `false`                      | Skip TLS certificate verification, also in the browser of the PDF export. **Local testing only.**                              |
+| `REQUIRE_LOGIN`      | `true`                       | `false` lets every call in without a login, see [Login](#login). **Local development only.**                                   |
+| `AI_BASE_URL`        | none                         | Address of the API of the model that writes the text, see [AI text](#ai-text)                                                  |
+| `AI_MODEL`           | none                         | The name of that model, as the API knows it                                                                                    |
+| `AI_API_KEY`         | none                         | The key of the API. A local one needs none                                                                                     |
+| `AI_TIMEOUT_SECONDS` | `30`                         | How long the service waits for the model, in whole seconds                                                                     |
 
 Keycloak writes an address of its own into every token, the issuer. The manager only accepts tokens whose issuer
 matches the `authServerUrl` it advertises at `/api/master/info`, and this service checks the tokens of its users
@@ -99,10 +99,10 @@ as the manager itself checks it (`TokenVerifierImpl` of OpenRemote): a token tha
 from Keycloak is refused. The issuer and the keys of a realm are read from Keycloak (`OR_KEYCLOAK`) when the first token
 of the realm comes in, and the keys are kept for five minutes.
 
-| Answer | When |
-|--------|------|
+| Answer                                 | When                                                                                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `401`, with `WWW-Authenticate: Bearer` | The call has no token, or one that is not valid or has expired. Nothing is read, saved, deleted or sent to the model of the [AI text](#ai-text). |
-| `403` | The user lacks the role of the endpoint, or asks for a realm that they may not use, or OpenRemote does not let them read what they ask. |
+| `403`                                  | The user lacks the role of the endpoint, or asks for a realm that they may not use, or OpenRemote does not let them read what they ask.          |
 
 What a user may do follows the manager's rules, and the roles work as those of Insights do, as OpenRemote asked:
 
@@ -128,8 +128,8 @@ The web interface logs in before it calls anything, as the page of ml-forecast d
 the manager's client `openremote`, in the realm that its address names (see the
 [frontend README](../frontend/README.md#run)). It asks the service how, at `GET /login`, which anyone may call:
 
-| Endpoint | Description |
-|----------|-------------|
+| Endpoint     | Description                                                                                                                                                                                                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /login` | `{"required": true, "keycloakUrl": "https://localhost/auth", "clientId": "openremote"}`: the address that the users reach Keycloak at, which is that of the issuer of the tokens of the service user's realm, and the client to log in with. With `REQUIRE_LOGIN=false` it is `{"required": false, "keycloakUrl": null, "clientId": null}`. |
 
 `REQUIRE_LOGIN=false` turns the login off: every call is let in without a token, the web interface does not log in,
@@ -253,10 +253,10 @@ another site after it has asked the service, which does not allow it.
 
 ### Assets and attributes
 
-| Endpoint | Description |
-|----------|-------------|
-| `/assets` | Assets, oldest first. Query parameters (all optional): `type` (asset type name, subtypes included), `attributes` (comma separated attribute names, or `*` for all; default: none), `limit` (default: all), `offset`. Returns `{"total": <matching assets, ignoring limit and offset>, "assets": [...]}`. |
-| `/assets/{id}` | One asset with all its attributes. |
+| Endpoint       | Description                                                                                                                                                                                                                                                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/assets`      | Assets, oldest first. Query parameters (all optional): `type` (asset type name, subtypes included), `attributes` (comma separated attribute names, or `*` for all; default: none), `limit` (default: all), `offset`. Returns `{"total": <matching assets, ignoring limit and offset>, "assets": [...]}`. |
+| `/assets/{id}` | One asset with all its attributes.                                                                                                                                                                                                                                                                       |
 
 An asset is `{id, name, type, realm, parentId, path, createdOn, version, accessPublicRead, attributes}`, where
 `attributes` is left out when they were not requested. An attribute is `{name, type, value, timestamp, meta}`: its
@@ -268,11 +268,11 @@ value type, current value, when the value was set (Unix milliseconds) and its me
 OpenRemote only stores history for attributes that have the `storeDataPoints` meta item (or an agent link). For other
 attributes these endpoints return no data points.
 
-| Endpoint | Description |
-|----------|-------------|
-| `/assets/{id}/attributes/{name}/datapoints/period` | When the stored history begins and ends: `{assetId, attributeName, oldestTimestamp, latestTimestamp}`; both timestamps are `null` if there is none. |
+| Endpoint                                             | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/assets/{id}/attributes/{name}/datapoints/period`   | When the stored history begins and ends: `{assetId, attributeName, oldestTimestamp, latestTimestamp}`; both timestamps are `null` if there is none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `/assets/{id}/attributes/{name}/datapoints/interval` | The data points of a time range made into one point per interval, oldest first, as `[{timestamp, value}]`, by the manager's own interval query. The point is at the start of its interval and has the value that the formula makes of the data points in it. The manager lines the intervals up on the clock of its own time zone: a day starts at its midnight, a week on its Monday and a month on its first. Query parameters: `from` (required) and `to` (default: now) as for the data points, `interval` (required) an amount and a unit such as `1 hour`, `30 minutes`, `1 day`, `1 week` or `1 month`, `formula` (required) one of `MIN`, `AVG`, `MAX`, `DIFFERENCE` (the change since the previous interval), `COUNT`, `SUM`, `MODE` and `MEDIAN`, and `gapFill` (`true` or `false`, the default): with it an interval without data points is a point with the value `null` (`MODE` leaves it out). A flag counts as 1 and 0; the attribute must be a number or a flag, a flag has no `DIFFERENCE`, and a manager that refuses gives a `400`. |
-| `/assets/{id}/attributes/{name}/datapoints` | Every stored data point in a time range, newest first, as `[{timestamp, value}]`. Query parameters: `from` (required) and `to` (default: now), both included, as epoch milliseconds or an ISO-8601 timestamp with offset, e.g. `2026-01-01T00:00:00Z` (encode a `+` in an offset as `%2B`). |
+| `/assets/{id}/attributes/{name}/datapoints`          | Every stored data point in a time range, newest first, as `[{timestamp, value}]`. Query parameters: `from` (required) and `to` (default: now), both included, as epoch milliseconds or an ISO-8601 timestamp with offset, e.g. `2026-01-01T00:00:00Z` (encode a `+` in an offset as `%2B`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 One query returns at most 100000 data points (a manager setting); use a shorter range if you get a `413`.
 
@@ -284,8 +284,8 @@ http://localhost:5000/assets/7A6p4AnLTkKxJUCQAAABAA/attributes/temperature/datap
 
 ### Asset model
 
-| Endpoint | Description |
-|----------|-------------|
+| Endpoint            | Description                                                                                                                                                                                                                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/model/assetInfos` | The asset types of the manager, agents included, with their attributes: `[{assetDescriptor, attributeDescriptors}]`. It is the manager's own `assetInfos` without the lists of meta items and value types that it repeats for every type. The model is the same in every realm and needs no role, so there is no `realm` parameter. |
 
 An `assetDescriptor` is `{descriptorType, name, icon, colour}`: `asset` or `agent`, the type name that the `type` of an
@@ -297,9 +297,9 @@ has one, takes precedence over the descriptor's.
 
 ### Branding
 
-| Endpoint | Description |
-|----------|-------------|
-| `/branding` | How the manager shows the realm: `{primaryColour, logo}`. The report uses them to look like the realm. |
+| Endpoint         | Description                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `/branding`      | How the manager shows the realm: `{primaryColour, logo}`. The report uses them to look like the realm.         |
 | `/branding/logo` | The image of the logo of the realm, when the logo is a file of the manager; `404` if the realm has none there. |
 
 The manager keeps the look of each realm in its configuration (`manager_config.json`, which an administrator edits on
@@ -333,8 +333,8 @@ report that cannot be read or written. The AI text has failures of its own, see 
 
 ## PDF export
 
-| Endpoint | Description |
-|----------|-------------|
+| Endpoint           | Description                                                                                                                                                                            |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /export/pdf` | The PDF of the report in the body: A4 landscape, looking as the report does in Preview, with no widget or block of text cut by a page break. The answer is the PDF, `application/pdf`. |
 
 The body is a JSON object that the web interface posts when the author chooses Export, PDF report (`pdfRequest` in
@@ -382,12 +382,12 @@ The service keeps the reports that authors save, so that a report can be opened 
 that day. A saved report is the setup of a report, not what it shows: nothing of the data or of the generated text is in
 it.
 
-| Endpoint | Description |
-|----------|-------------|
-| `GET /reports` | The saved reports of the realm by name, ignoring case: `[{id, name, updatedAt}]`. |
-| `POST /reports` | Saves the report in the body as a new saved report. The answer is its `{id, name, updatedAt}`. |
-| `GET /reports/{id}` | The saved report: `{id, name, periodId, template, instructions, schedule, createdAt, updatedAt}`. |
-| `PUT /reports/{id}` | Saves the report in the body over the saved report with the ID, under the name that the body gives it. Answers like `POST`; an ID that the realm does not have is a `404`. |
+| Endpoint               | Description                                                                                                                                                                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /reports`         | The saved reports of the realm by name, ignoring case: `[{id, name, updatedAt}]`.                                                                                                                                                              |
+| `POST /reports`        | Saves the report in the body as a new saved report. The answer is its `{id, name, updatedAt}`.                                                                                                                                                 |
+| `GET /reports/{id}`    | The saved report: `{id, name, periodId, template, instructions, schedule, createdAt, updatedAt}`.                                                                                                                                              |
+| `PUT /reports/{id}`    | Saves the report in the body over the saved report with the ID, under the name that the body gives it. Answers like `POST`; an ID that the realm does not have is a `404`.                                                                     |
 | `DELETE /reports/{id}` | Removes the saved report with the ID, so that it is no longer listed and cannot be opened, and its name is free again. The answer is `204` and has no body; an ID that the realm does not have, also one that was removed already, is a `404`. |
 
 All of them take the optional query parameter `realm`, as the data endpoints do, and keep the reports of each realm
@@ -395,13 +395,13 @@ apart. Reading needs the role `read:services`, saving and removing `write:servic
 `POST` and `PUT` is what the web interface saves of a report (`reportOf` in `js/state.js` of the
 [frontend](../frontend)):
 
-| Property | Description |
-|----------|-------------|
-| `name` | 1 to 80 characters without control characters; the spaces around it are dropped. Required. |
-| `periodId` | The time frame of the report, such as `last30`. It is relative, so a report that is opened a month later is made for the days before that day; it is never a date. Required. |
-| `template` | The layout and widgets, a `DashboardTemplate` of OpenRemote's Insights: an object with a list `widgets`, which can be empty. Required. |
-| `instructions` | What the author told the AI about the report, an object. Optional. |
-| `schedule` | When the report is made by itself, an object, or `null`. Optional. |
+| Property       | Description                                                                                                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`         | 1 to 80 characters without control characters; the spaces around it are dropped. Required.                                                                                   |
+| `periodId`     | The time frame of the report, such as `last30`. It is relative, so a report that is opened a month later is made for the days before that day; it is never a date. Required. |
+| `template`     | The layout and widgets, a `DashboardTemplate` of OpenRemote's Insights: an object with a list `widgets`, which can be empty. Required.                                       |
+| `instructions` | What the author told the AI about the report, an object. Optional.                                                                                                           |
+| `schedule`     | When the report is made by itself, an object, or `null`. Optional.                                                                                                           |
 
 The service checks that these are there and of the right kind, and keeps them as they are, so a new setting of the web
 interface needs no change here. Other properties are ignored: the service gives the report its `id` (a UUID) and the
@@ -443,12 +443,12 @@ language model. The service has no model of its own and no vendor's library: it 
 that is compatible with OpenAI's chat completions, which hosted models and local ones (Ollama, for example) both offer,
 so who runs the model is a setting and not code.
 
-| Setting | Example | Description |
-|---------|---------|-------------|
-| `AI_BASE_URL` | `https://api.anthropic.com/v1`, `http://localhost:11434/v1` | The address of the API, `http` or `https`, without a query. The service adds `/chat/completions` to it. |
-| `AI_MODEL` | `claude-haiku-5-5`, `llama3.2` | The name of the model as that API knows it. |
-| `AI_API_KEY` | | The key of a hosted API, which is sent as `Authorization: Bearer`. A local API needs none. |
-| `AI_TIMEOUT_SECONDS` | `30` | How long the service waits for the model, a whole number of seconds from 1. |
+| Setting              | Example                                                     | Description                                                                                             |
+| -------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `AI_BASE_URL`        | `https://api.anthropic.com/v1`, `http://localhost:11434/v1` | The address of the API, `http` or `https`, without a query. The service adds `/chat/completions` to it. |
+| `AI_MODEL`           | `claude-haiku-5-5`, `llama3.2`                              | The name of the model as that API knows it.                                                             |
+| `AI_API_KEY`         |                                                             | The key of a hosted API, which is sent as `Authorization: Bearer`. A local API needs none.              |
+| `AI_TIMEOUT_SECONDS` | `30`                                                        | How long the service waits for the model, a whole number of seconds from 1.                             |
 
 AI text is set up when `AI_BASE_URL` and `AI_MODEL` are both there. With neither it is switched off, which is the
 default, and the rest of the service works as before. With only one of the two the service does not start and says
@@ -456,10 +456,10 @@ which one is missing, and so it does for an address or a time limit that is not 
 as one that is not there. The key is in `.env` or the environment only: the service does not log it, and no endpoint
 gives it.
 
-| Endpoint | Description |
-|----------|-------------|
+| Endpoint         | Description                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /ai/status` | The web interface reads this when it starts: it offers generated text only when a model is set up, and tells the author which model the figures go to. Whether AI text is set up: `{"available": false}`, or `{"available": true, "model", "host", "timeoutSeconds"}` with the name of the model, the host of the API (not its whole address) and the time limit. |
-| `POST /ai/text` | The text that the model writes for the prompt in the body: `{"introduction", "findings", "descriptions", "conclusion"}`, where `descriptions` is a list with a text for each widget, in the order of the widgets. |
+| `POST /ai/text`  | The text that the model writes for the prompt in the body: `{"introduction", "findings", "descriptions", "conclusion"}`, where `descriptions` is a list with a text for each widget, in the order of the widgets.                                                                                                                                                 |
 
 The paths have two parts on purpose: a realm that is called `ai` can still be opened as `/ai`. Both need a login with
 the role `write:services`, as OpenRemote asked: having the text written is part of making a report (see
@@ -485,15 +485,15 @@ interface to check, which knows the figures.
 
 **Failures.** Each is `{"error": "..."}` with a message that the web interface can show to the author.
 
-| Status | When |
-|--------|------|
-| `400` | The body has no `system`, no `user` or no valid `descriptions`. |
-| `413` | `system` and `user` are more than 60,000 characters together (some 15,000 tokens). |
-| `415` | The body is not sent as `application/json`. |
-| `429` | Two calls to the model are running, or ten have started in the last minute. |
-| `502` | The API cannot be reached, refuses the request (the key, the name of the model, a limit of its own) or gives an answer that cannot be used; the message says which. |
-| `503` | AI text is not set up. |
-| `504` | The model did not answer within `AI_TIMEOUT_SECONDS`. The time limit is for the whole call. |
+| Status | When                                                                                                                                                                |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | The body has no `system`, no `user` or no valid `descriptions`.                                                                                                     |
+| `413`  | `system` and `user` are more than 60,000 characters together (some 15,000 tokens).                                                                                  |
+| `415`  | The body is not sent as `application/json`.                                                                                                                         |
+| `429`  | Two calls to the model are running, or ten have started in the last minute.                                                                                         |
+| `502`  | The API cannot be reached, refuses the request (the key, the name of the model, a limit of its own) or gives an answer that cannot be used; the message says which. |
+| `503`  | AI text is not set up.                                                                                                                                              |
+| `504`  | The model did not answer within `AI_TIMEOUT_SECONDS`. The time limit is for the whole call.                                                                         |
 
 **Limits.** The two limits of `429` are for the whole service, which does not know who calls it. They, the size limit
 and the rule that a body must be JSON keep a stranger from spending much with the key; they do not replace

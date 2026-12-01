@@ -9,14 +9,14 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html } from 'lit';
-import '../../../vendor/or-mwc.js';
-import { AssetModelUtil, NUMERIC_VALUE_TYPES } from '../../data/asset-model.js';
-import { getAttributeLabel, getAttributeValueAsString } from '../../data/util.js';
-import { i18next } from '../../kit/i18n.js';
-import { TableSettings } from '../settings/table-settings.js';
-import { WIDGET_SPECS } from '../service/widget-specs.js';
-import { OrAssetWidget } from '../util/or-asset-widget.js';
+import { css, html } from "lit";
+import "../../../vendor/or-mwc.js";
+import { AssetModelUtil, NUMERIC_VALUE_TYPES } from "../../data/asset-model.js";
+import { getAttributeLabel, getAttributeValueAsString } from "../../data/util.js";
+import { i18next } from "../../kit/i18n.js";
+import { TableSettings } from "../settings/table-settings.js";
+import { WIDGET_SPECS } from "../service/widget-specs.js";
+import { OrAssetWidget } from "../util/or-asset-widget.js";
 
 /** On paper only the count of the rows of a page stays: the select and the buttons of the pager are no use there. */
 const PAPER = new CSSStyleSheet();
@@ -44,8 +44,8 @@ export class TableWidget extends OrAssetWidget {
 
   static manifest = {
     ...WIDGET_SPECS.table,
-    getContentHtml: config => new TableWidget(config),
-    getSettingsHtml: config => new TableSettings(config),
+    getContentHtml: (config) => new TableWidget(config),
+    getSettingsHtml: (config) => new TableSettings(config),
   };
 
   constructor(config) {
@@ -59,14 +59,14 @@ export class TableWidget extends OrAssetWidget {
 
   // Lit Lifecycle
   willUpdate(changedProps) {
-    if (changedProps.has('widgetConfig') && this.widgetConfig) {
+    if (changedProps.has("widgetConfig") && this.widgetConfig) {
       this.loadAssets();
     }
     return super.willUpdate(changedProps);
   }
 
   async firstUpdated() {
-    const { shadowRoot } = this.renderRoot.querySelector('or-mwc-table');
+    const { shadowRoot } = this.renderRoot.querySelector("or-mwc-table");
     shadowRoot.adoptedStyleSheets = [...shadowRoot.adoptedStyleSheets, PAPER];
   }
 
@@ -78,7 +78,9 @@ export class TableWidget extends OrAssetWidget {
       return;
     }
     const assets = await this.queryAssets({
-      types: [assetType], ids: allOfType ? undefined : assetIds, select: { attributes: attributeNames },
+      types: [assetType],
+      ids: allOfType ? undefined : assetIds,
+      select: { attributes: attributeNames },
     });
     if (token === this._token) this.loadedAssets = assets;
   }
@@ -87,7 +89,7 @@ export class TableWidget extends OrAssetWidget {
   getColumns(attributeNames) {
     const reference = this.loadedAssets[0];
     const { assetType } = this.widgetConfig;
-    const attributeColumns = attributeNames.map(name => {
+    const attributeColumns = attributeNames.map((name) => {
       const attribute = reference?.attributes?.[name];
       const descriptor = AssetModelUtil.getAttributeDescriptor(name, assetType);
       return {
@@ -96,18 +98,18 @@ export class TableWidget extends OrAssetWidget {
         isNumeric: NUMERIC_VALUE_TYPES.includes(attribute?.type),
       };
     });
-    return [{ title: i18next.t('assetName'), isSortable: true }, ...attributeColumns];
+    return [{ title: i18next.t("assetName"), isSortable: true }, ...attributeColumns];
   }
 
   /** The rows: the asset name, then the value of every attribute, as a number if it is one. */
   getRows(attributeNames) {
-    return this.loadedAssets.map(asset => ({
+    return this.loadedAssets.map((asset) => ({
       content: [
         asset.name,
-        ...attributeNames.map(name => {
+        ...attributeNames.map((name) => {
           const attribute = asset.attributes?.[name];
-          if (!attribute) return 'N.A.';
-          if (attribute.value == null) return '-';
+          if (!attribute) return "N.A.";
+          if (attribute.value == null) return "-";
           const descriptor = AssetModelUtil.getAttributeDescriptor(name, asset.type);
           const text = getAttributeValueAsString(attribute, descriptor, false);
           return Number.isNaN(Number(text)) ? text : Number(text);
@@ -132,4 +134,4 @@ export class TableWidget extends OrAssetWidget {
   }
 }
 
-customElements.define('table-widget', TableWidget);
+customElements.define("table-widget", TableWidget);

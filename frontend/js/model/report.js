@@ -7,15 +7,15 @@
  * those calls: the same template and context always give the same figures.
  */
 
-import { configRange } from '../builder/util/widget-time.js';
-import { NUMERIC_VALUE_TYPES } from '../data/asset-model.js';
-import { AssetService } from '../data/asset-service.js';
-import { ReportContext } from '../data/report-context.js';
-import { getAttributeLabel, getAttributeValueAsString, resolveUnits } from '../data/util.js';
-import { previousRange } from './periods.js';
-import { barFormulas, barInterval, gaugeScale, placeOnScale } from './shown.js';
-import { analyze, cardChange, summarize } from './stats.js';
-import { HOUR } from './time.js';
+import { configRange } from "../builder/util/widget-time.js";
+import { NUMERIC_VALUE_TYPES } from "../data/asset-model.js";
+import { AssetService } from "../data/asset-service.js";
+import { ReportContext } from "../data/report-context.js";
+import { getAttributeLabel, getAttributeValueAsString, resolveUnits } from "../data/util.js";
+import { previousRange } from "./periods.js";
+import { barFormulas, barInterval, gaugeScale, placeOnScale } from "./shown.js";
+import { analyze, cardChange, summarize } from "./stats.js";
+import { HOUR } from "./time.js";
 
 /** What the text needs to know about an attribute of an asset. */
 function describeAttribute(asset, attribute) {
@@ -31,11 +31,11 @@ function describeAttribute(asset, attribute) {
 /** The assets and attributes that attribute references point to: [{ ref, asset, attribute }], those that exist. */
 async function resolveRefs(refs = []) {
   const assets = await AssetService.queryAssets({
-    ids: [...new Set(refs.map(ref => ref.id))],
-    select: { attributes: refs.map(ref => ref.name) },
+    ids: [...new Set(refs.map((ref) => ref.id))],
+    select: { attributes: refs.map((ref) => ref.name) },
   });
-  return refs.flatMap(ref => {
-    const asset = assets.find(item => item.id === ref.id);
+  return refs.flatMap((ref) => {
+    const asset = assets.find((item) => item.id === ref.id);
     const attribute = asset?.attributes[ref.name];
     return attribute ? [{ ref, asset, attribute }] : [];
   });
@@ -74,12 +74,18 @@ async function barEntry(item, range, config, interval) {
   if (!entry.numeric) return { ...entry, bars: [] };
   const [from, to] = range;
   const query = {
-    type: 'interval', fromTimestamp: from, toTimestamp: to - 1, interval: `${interval.steps} ${interval.unit}`,
+    type: "interval",
+    fromTimestamp: from,
+    toTimestamp: to - 1,
+    interval: `${interval.steps} ${interval.unit}`,
     gapFill: true,
   };
-  const bars = await Promise.all(barFormulas(config.attributeSettings, item.ref).map(async formula => ({
-    formula, points: await AssetService.getDatapoints(item.ref.id, item.ref.name, { ...query, formula }),
-  })));
+  const bars = await Promise.all(
+    barFormulas(config.attributeSettings, item.ref).map(async (formula) => ({
+      formula,
+      points: await AssetService.getDatapoints(item.ref.id, item.ref.name, { ...query, formula }),
+    }))
+  );
   return { ...entry, bars };
 }
 
@@ -90,9 +96,9 @@ async function barEntry(item, range, config, interval) {
 function shownValue(type, config, attribute) {
   const { value } = attribute;
   if (value == null) return undefined;
-  if ((type === 'gauge' || type === 'kpi') && typeof value === 'number') {
+  if ((type === "gauge" || type === "kpi") && typeof value === "number") {
     const unit = resolveUnits(attribute.meta?.units);
-    return `${Number(value.toFixed(config.decimals))}${unit ? ` ${unit}` : ''}`;
+    return `${Number(value.toFixed(config.decimals))}${unit ? ` ${unit}` : ""}`;
   }
   return getAttributeValueAsString(attribute, undefined, true);
 }
@@ -115,9 +121,9 @@ async function kpiEntry(item, range, config) {
   const entry = await seriesEntry(item, range);
   return {
     ...entry,
-    value: shownValue('kpi', config, item.attribute),
+    value: shownValue("kpi", config, item.attribute),
     afterTimeFrame: valueAfter(item.attribute, range),
-    change: entry.stats ? cardChange(entry.stats, config.deltaFormat === 'percentage') : null,
+    change: entry.stats ? cardChange(entry.stats, config.deltaFormat === "percentage") : null,
   };
 }
 
@@ -126,13 +132,15 @@ async function listedAssets({ assetType, allOfType, assetIds, attributeNames = [
   const names = attributeNames;
   if (!assetType || (!allOfType && !assetIds?.length)) return { assets: [], attributes: [] };
   const assets = await AssetService.queryAssets({
-    types: [assetType], ids: allOfType ? undefined : assetIds, select: { attributes: names },
+    types: [assetType],
+    ids: allOfType ? undefined : assetIds,
+    select: { attributes: names },
   });
-  const attributes = names.flatMap(name => {
-    const attribute = assets.find(asset => asset.attributes[name])?.attributes[name];
+  const attributes = names.flatMap((name) => {
+    const attribute = assets.find((asset) => asset.attributes[name])?.attributes[name];
     return attribute ? [getAttributeLabel(attribute, undefined, false)] : [];
   });
-  return { assets: assets.map(asset => asset.name), attributes };
+  return { assets: assets.map((asset) => asset.name), attributes };
 }
 
 /**
@@ -142,7 +150,7 @@ async function listedAssets({ assetType, allOfType, assetIds, attributeNames = [
  */
 async function currentEntry(type, item, range, config) {
   return {
-    ...await seriesEntry(item, range),
+    ...(await seriesEntry(item, range)),
     value: shownValue(type, config, item.attribute),
     afterTimeFrame: valueAfter(item.attribute, range),
   };
@@ -153,9 +161,9 @@ async function currentEntry(type, item, range, config) {
  * in shown.js), or null when the gauge shows no number of this time frame.
  */
 async function gaugeEntry(item, range, config, scale) {
-  const entry = await currentEntry('gauge', item, range, config);
+  const entry = await currentEntry("gauge", item, range, config);
   const { value } = item.attribute;
-  return { ...entry, place: typeof value === 'number' && !entry.afterTimeFrame ? placeOnScale(value, scale) : null };
+  return { ...entry, place: typeof value === "number" && !entry.afterTimeFrame ? placeOnScale(value, scale) : null };
 }
 
 /**
@@ -169,42 +177,47 @@ async function gaugeEntry(item, range, config, scale) {
 async function figuresOf({ id, displayName, widgetTypeId: type, widgetConfig: config }, context) {
   const widget = { id, name: displayName, type };
   switch (type) {
-    case 'kpi':
-    case 'linechart': {
+    case "kpi":
+    case "linechart": {
       const range = configRange(type, config, context);
       const found = await resolveRefs(config.attributeRefs);
-      const entries = await Promise.all(found.map(item =>
-        (type === 'kpi' ? kpiEntry(item, range, config) : seriesEntry(item, range))));
+      const entries = await Promise.all(
+        found.map((item) => (type === "kpi" ? kpiEntry(item, range, config) : seriesEntry(item, range)))
+      );
       return { ...widget, range, entries };
     }
-    case 'barchart': {
+    case "barchart": {
       const range = configRange(type, config, context);
       const interval = barInterval(range, config.defaultInterval);
       const found = await resolveRefs(config.attributeRefs);
-      return { ...widget, range, interval, entries: await Promise.all(found.map(item =>
-        barEntry(item, range, config, interval))) };
+      return {
+        ...widget,
+        range,
+        interval,
+        entries: await Promise.all(found.map((item) => barEntry(item, range, config, interval))),
+      };
     }
-    case 'gauge': {
+    case "gauge": {
       const range = [context.period.start.getTime(), context.period.end.getTime()];
       const scale = gaugeScale(config);
       const found = await resolveRefs(config.attributeRefs);
-      const entries = await Promise.all(found.map(item => gaugeEntry(item, range, config, scale)));
+      const entries = await Promise.all(found.map((item) => gaugeEntry(item, range, config, scale)));
       return { ...widget, scale, entries };
     }
-    case 'image': {
+    case "image": {
       const range = [context.period.start.getTime(), context.period.end.getTime()];
       const found = await resolveRefs(config.attributeRefs);
-      return { ...widget, entries: await Promise.all(found.map(item => currentEntry(type, item, range, config))) };
+      return { ...widget, entries: await Promise.all(found.map((item) => currentEntry(type, item, range, config))) };
     }
-    case 'table':
-      return { ...widget, ...await listedAssets(config) };
+    case "table":
+      return { ...widget, ...(await listedAssets(config)) };
     default:
       throw new Error(`Unknown widget type: ${type}`);
   }
 }
 
 /** The widgets of a template in the order the report is read: from top to bottom, and from left to right. */
-export const readingOrder = widgets =>
+export const readingOrder = (widgets) =>
   [...widgets].sort((a, b) => a.gridItem.y - b.gridItem.y || a.gridItem.x - b.gridItem.x);
 
 /**
@@ -212,6 +225,6 @@ export const readingOrder = widgets =>
  * { name, period, generatedAt, widgets }.
  */
 export async function buildReport({ name, template }, context = ReportContext) {
-  const widgets = await Promise.all(readingOrder(template.widgets).map(widget => figuresOf(widget, context)));
+  const widgets = await Promise.all(readingOrder(template.widgets).map((widget) => figuresOf(widget, context)));
   return { name, period: context.period, generatedAt: context.now(), widgets };
 }

@@ -1,6 +1,6 @@
 /** Figures computed from data points: [{ x: timestamp, y: value }], oldest first. */
 
-import { HOUR } from './time.js';
+import { HOUR } from "./time.js";
 
 export function summarize(points) {
   if (!points.length) return null;
@@ -17,18 +17,24 @@ export function summarize(points) {
   return {
     count: points.length,
     mean,
-    deviation: standardDeviation(points.map(point => point.y), mean),
-    min: min.y, minAt: min.x,
-    max: max.y, maxAt: max.x,
+    deviation: standardDeviation(
+      points.map((point) => point.y),
+      mean
+    ),
+    min: min.y,
+    minAt: min.x,
+    max: max.y,
+    maxAt: max.x,
     first: points[0].y,
-    latest: latest.y, latestAt: latest.x,
+    latest: latest.y,
+    latestAt: latest.x,
   };
 }
 
 /** Change from previous to current in percent, or null when there is nothing to compare with. */
 export function percentChange(current, previous) {
   if (previous == null || previous === 0) return null;
-  return (current - previous) / Math.abs(previous) * 100;
+  return ((current - previous) / Math.abs(previous)) * 100;
 }
 
 /** A figure changed notably from the time before when it moved this many standard deviations of the time itself. */
@@ -42,7 +48,7 @@ const NOTABLE_DEVIATIONS = 0.5;
  */
 export function notableChanges(current, previous) {
   const reach = NOTABLE_DEVIATIONS * current.deviation;
-  const notable = change => change > 0 && change >= reach;
+  const notable = (change) => change > 0 && change >= reach;
   return {
     mean: notable(Math.abs(current.mean - previous.mean)),
     min: notable(previous.min - current.min),
@@ -51,7 +57,7 @@ export function notableChanges(current, previous) {
 }
 
 /** The number with a plus sign when it is above zero; a zero is never negative. */
-const signed = number => `${number > 0 ? '+' : ''}${number || 0}`;
+const signed = (number) => `${number > 0 ? "+" : ""}${number || 0}`;
 
 /**
  * The change from the first to the latest data point as OpenRemote's KPI card (or-attribute-card) shows it under its
@@ -60,7 +66,7 @@ const signed = number => `${number > 0 ? '+' : ''}${number || 0}`;
  */
 export function cardChange({ first, latest }, asPercentage) {
   if (!asPercentage) return signed(Math.round(latest - first));
-  return `${signed(first && latest ? Math.round((latest - first) / first * 100) : 0)}%`;
+  return `${signed(first && latest ? Math.round(((latest - first) / first) * 100) : 0)}%`;
 }
 
 // --- What else the data points of a time frame say, for the prompt of the AI ---
@@ -113,10 +119,10 @@ const LEVEL_FIT = 0.5;
 /** A level change is at least this many times the scatter that is left around its two levels. */
 const LEVEL_SIZE = 3;
 
-const average = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+const average = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 function standardDeviation(values, mean) {
-  return Math.sqrt(average(values.map(value => (value - mean) ** 2)));
+  return Math.sqrt(average(values.map((value) => (value - mean) ** 2)));
 }
 
 /**
@@ -129,7 +135,11 @@ function quantile(sorted, share) {
   return sorted[below] + (sorted[Math.ceil(position)] - sorted[below]) * (position - below);
 }
 
-const median = values => quantile(values.toSorted((a, b) => a - b), 0.5);
+const median = (values) =>
+  quantile(
+    values.toSorted((a, b) => a - b),
+    0.5
+  );
 
 /** The usual time between two measurements in a row: the median. Null with fewer than two measurements. */
 function usualPause(points) {
@@ -161,19 +171,19 @@ function biggestSteps(points, pause) {
  */
 function trendOf(points, [from, to], deviation) {
   const middle = from + (to - from) / 2;
-  const first = points.filter(point => point.x < middle).map(point => point.y);
-  const second = points.filter(point => point.x >= middle).map(point => point.y);
+  const first = points.filter((point) => point.x < middle).map((point) => point.y);
+  const second = points.filter((point) => point.x >= middle).map((point) => point.y);
   if (first.length < 2 || second.length < 2) return null;
   const firstHalf = average(first);
   const secondHalf = average(second);
   const steady = deviation === 0 || Math.abs(secondHalf - firstHalf) < TREND_DEVIATIONS * deviation;
-  return { direction: steady ? 'steady' : secondHalf > firstHalf ? 'rising' : 'falling', firstHalf, secondHalf };
+  return { direction: steady ? "steady" : secondHalf > firstHalf ? "rising" : "falling", firstHalf, secondHalf };
 }
 
 /** The scatter that the best straight line through the measurements leaves: the sum of the squared distances to it. */
 function straightLineScatter(points) {
-  const times = points.map(point => (point.x - points[0].x) / HOUR);
-  const values = points.map(point => point.y);
+  const times = points.map((point) => (point.x - points[0].x) / HOUR);
+  const values = points.map((point) => point.y);
   const [meanTime, meanValue] = [average(times), average(values)];
   let timeSquares = 0;
   let products = 0;
@@ -215,7 +225,8 @@ function levelChange(points) {
   const before = sums[best.split] / best.split;
   const after = (sums[count] - sums[best.split]) / (count - best.split);
   return Math.abs(after - before) >= LEVEL_SIZE * Math.sqrt(best.left / count)
-    ? { at: points[best.split].x, before, after } : null;
+    ? { at: points[best.split].x, before, after }
+    : null;
 }
 
 function groupBy(points, keyOf) {
@@ -228,12 +239,12 @@ function groupBy(points, keyOf) {
   return groups;
 }
 
-const startOfDay = at => {
+const startOfDay = (at) => {
   const date = new Date(at);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 };
 
-const startOfNextDay = start => {
+const startOfNextDay = (start) => {
   const date = new Date(start);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
 };
@@ -251,23 +262,25 @@ const startOfNextDay = start => {
  * measurements in a day (usualCount, the median), as a day with a time without measurements has.
  */
 function daysThatStandOut(points, [from, to], deviation) {
-  const whole = points.filter(point => {
+  const whole = points.filter((point) => {
     const start = startOfDay(point.x);
     return start >= from && startOfNextDay(start) - 1 <= to;
   });
-  const days = [...groupBy(whole, startOfDay)].filter(([, values]) => values.length >= MIN_IN_DAY)
+  const days = [...groupBy(whole, startOfDay)]
+    .filter(([, values]) => values.length >= MIN_IN_DAY)
     .map(([key, values]) => ({ key, mean: average(values), count: values.length }));
   if (days.length < MIN_DAYS) return null;
-  const means = days.map(day => day.mean).toSorted((a, b) => a - b);
-  const [low, middle, high] = [0.25, 0.5, 0.75].map(share => quantile(means, share));
+  const means = days.map((day) => day.mean).toSorted((a, b) => a - b);
+  const [low, middle, high] = [0.25, 0.5, 0.75].map((share) => quantile(means, share));
   const reach = STAND_OUT_WIDTHS * (high - low);
-  const usualCount = median(days.map(day => day.count));
-  const outside = isOutside => days
-    .filter(day => isOutside(day.mean) && Math.abs(day.mean - middle) > STAND_OUT_DEVIATIONS * deviation)
-    .toSorted((a, b) => Math.abs(b.mean - middle) - Math.abs(a.mean - middle))
-    .map(day => ({ ...day, few: day.count < FEW_MEASUREMENTS * usualCount }));
-  const below = outside(mean => mean < low - reach);
-  const above = outside(mean => mean > high + reach);
+  const usualCount = median(days.map((day) => day.count));
+  const outside = (isOutside) =>
+    days
+      .filter((day) => isOutside(day.mean) && Math.abs(day.mean - middle) > STAND_OUT_DEVIATIONS * deviation)
+      .toSorted((a, b) => Math.abs(b.mean - middle) - Math.abs(a.mean - middle))
+      .map((day) => ({ ...day, few: day.count < FEW_MEASUREMENTS * usualCount }));
+  const below = outside((mean) => mean < low - reach);
+  const above = outside((mean) => mean > high + reach);
   return below.length || above.length ? { normal: { low, high }, below, above, usualCount } : null;
 }
 
@@ -296,12 +309,12 @@ function usualLongestInDay(spans, [from, to]) {
 function longestGap(points, range, pause) {
   if (!pause) return null;
   const [from, to] = range;
-  const times = [Math.min(from, points[0].x), ...points.map(point => point.x), Math.max(to, points.at(-1).x)];
+  const times = [Math.min(from, points[0].x), ...points.map((point) => point.x), Math.max(to, points.at(-1).x)];
   const gaps = times.slice(1).map((time, index) => ({ from: times[index], to: time, duration: time - times[index] }));
   const longest = gaps.reduce((best, gap) => (gap.duration > best.duration ? gap : best));
   const usual = usualLongestInDay(gaps, range);
-  const farLonger = longest.duration >= GAP_FACTOR * pause
-    && (usual == null || longest.duration >= FAR_LONGER_TIMES * usual);
+  const farLonger =
+    longest.duration >= GAP_FACTOR * pause && (usual == null || longest.duration >= FAR_LONGER_TIMES * usual);
   return farLonger ? { ...longest, usual } : null;
 }
 
@@ -326,7 +339,8 @@ function sameValueStretches(points) {
  */
 function unchangedFarLongerThanUsual(points, range) {
   const stretches = sameValueStretches(points);
-  const longest = stretches.filter(stretch => stretch.count >= MIN_UNCHANGED)
+  const longest = stretches
+    .filter((stretch) => stretch.count >= MIN_UNCHANGED)
     .reduce((best, stretch) => (!best || stretch.to - stretch.from > best.to - best.from ? stretch : best), null);
   if (!longest) return null;
   const usual = usualLongestInDay(stretches, range);
@@ -342,7 +356,7 @@ function unchangedFarLongerThanUsual(points, range) {
  */
 export function analyze(points, range) {
   if (!points.length) return null;
-  const values = points.map(point => point.y);
+  const values = points.map((point) => point.y);
   const mean = average(values);
   const deviation = standardDeviation(values, mean);
   const pause = usualPause(points);

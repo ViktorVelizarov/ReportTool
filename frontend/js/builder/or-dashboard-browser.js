@@ -6,12 +6,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html, repeat, unsafeCSS, when } from 'lit';
-import gridcss from '../../vendor/gridstack-css.js';
-import { OrElement } from '../kit/or-element.js';
-import '../kit/or-icon.js';
-import { widgetTypes } from './service/widget-registry.js';
-import { style } from './style.js';
+import { css, html, repeat, unsafeCSS, when } from "lit";
+import gridcss from "../../vendor/gridstack-css.js";
+import { OrElement } from "../kit/or-element.js";
+import "../kit/or-icon.js";
+import { widgetTypes } from "./service/widget-registry.js";
+import { style } from "./style.js";
 
 const GridStack = window.GridStack;
 
@@ -81,8 +81,8 @@ export class OrDashboardBrowser extends OrElement {
 
   updated(changedProps) {
     // Apply widgetTypeId to identify what 'card' is linked to what widget type
-    this.sidebarGrid?.getGridItems()?.forEach(item => {
-      if (item.gridstackNode) item.gridstackNode.widgetTypeId = item.getAttribute('gs-id') ?? item.id;
+    this.sidebarGrid?.getGridItems()?.forEach((item) => {
+      if (item.gridstackNode) item.gridstackNode.widgetTypeId = item.getAttribute("gs-id") ?? item.id;
     });
     return super.updated(changedProps);
   }
@@ -104,19 +104,19 @@ export class OrDashboardBrowser extends OrElement {
         cellHeight: this.itemSize / (this.columns / this.size),
         disableResize: true,
         removable: false,
-        draggable: { appendTo: 'parent' },
+        draggable: { appendTo: "parent" },
         margin: 8,
         row: this.sidebarHeight,
       },
-      this.renderRoot.querySelector('#sidebarElement'),
+      this.renderRoot.querySelector("#sidebarElement")
     );
 
     // If an item gets dropped on the main grid, the dragged item needs to be reset to the sidebar.
     // This is done by removing the Widget type from the list, waiting for a Lit lifecycle, and adding it back again.
     // Unfortunately, this is required due to HTML elements having to be rendered before it can "initialize the grid")
-    this.sidebarGrid.on('removed', (_event, items) => {
+    this.sidebarGrid.on("removed", (_event, items) => {
       const originalItems = new Map(this.items);
-      items.map(item => item.widgetTypeId).forEach(typeId => this.items.delete(typeId));
+      items.map((item) => item.widgetTypeId).forEach((typeId) => this.items.delete(typeId));
       this.items = new Map(this.items);
       this.updateComplete.then(() => {
         this.items = originalItems;
@@ -137,7 +137,7 @@ export class OrDashboardBrowser extends OrElement {
         cellHeight: this.itemSize / (this.columns / this.size),
         margin: 8,
       },
-      this.renderRoot.querySelector('#sidebarBgElement'),
+      this.renderRoot.querySelector("#sidebarBgElement")
     );
   }
 
@@ -145,13 +145,19 @@ export class OrDashboardBrowser extends OrElement {
     return html`
       <div id="sidebar">
         <div id="sidebarElement" class="grid-stack" style="width: 100%; z-index: 3;">
-          ${repeat(this.items, ([type]) => type, ([type, manifest]) =>
-            this.getSidebarItemTemplate(type, type, manifest))}
+          ${repeat(
+            this.items,
+            ([type]) => type,
+            ([type, manifest]) => this.getSidebarItemTemplate(type, type, manifest)
+          )}
           ${when(this.items.size % 2 !== 0, () => this.getEmptyItemTemplate())}
         </div>
         <div id="sidebarBgElement" class="grid-stack" style="width: 100%; z-index: 2">
-          ${repeat(this.items, ([type]) => type, ([type, manifest]) =>
-            this.getSidebarItemTemplate(`bg-${type}`, type, manifest))}
+          ${repeat(
+            this.items,
+            ([type]) => type,
+            ([type, manifest]) => this.getSidebarItemTemplate(`bg-${type}`, type, manifest)
+          )}
           ${when(this.items.size % 2 !== 0, () => this.getEmptyItemTemplate())}
         </div>
       </div>
@@ -171,8 +177,15 @@ export class OrDashboardBrowser extends OrElement {
 
   getEmptyItemTemplate() {
     return html`
-      <div class="grid-stack-item" gs-id="empty" gs-w=${this.size} gs-h=${this.size} gs-locked="true"
-        gs-no-move="true" style="cursor: default;">
+      <div
+        class="grid-stack-item"
+        gs-id="empty"
+        gs-w=${this.size}
+        gs-h=${this.size}
+        gs-locked="true"
+        gs-no-move="true"
+        style="cursor: default;"
+      >
         <div class="grid-stack-item-content"></div>
       </div>
     `;
@@ -188,4 +201,4 @@ export class OrDashboardBrowser extends OrElement {
   }
 }
 
-customElements.define('or-dashboard-browser', OrDashboardBrowser);
+customElements.define("or-dashboard-browser", OrDashboardBrowser);

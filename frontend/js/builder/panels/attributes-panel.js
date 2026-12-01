@@ -6,25 +6,25 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, guard, html, map, styleMap, unsafeCSS, when } from 'lit';
+import { css, guard, html, map, styleMap, unsafeCSS, when } from "lit";
 import {
   OrAssetAttributePicker,
   OrAssetAttributePickerPickedEvent,
   showDialog,
   showSnackbar,
-} from '../../../vendor/or-mwc.js';
-import { AssetModelUtil } from '../../data/asset-model.js';
-import { AssetService } from '../../data/asset-service.js';
-import { getAttributeLabel, sortByString } from '../../data/util.js';
-import { i18next } from '../../kit/i18n.js';
-import '../../kit/inputs.js';
-import { OrElement } from '../../kit/or-element.js';
-import { getAssetDescriptorIconTemplate } from '../../kit/or-icon.js';
-import { DefaultColor5, style } from '../style.js';
+} from "../../../vendor/or-mwc.js";
+import { AssetModelUtil } from "../../data/asset-model.js";
+import { AssetService } from "../../data/asset-service.js";
+import { getAttributeLabel, sortByString } from "../../data/util.js";
+import { i18next } from "../../kit/i18n.js";
+import "../../kit/inputs.js";
+import { OrElement } from "../../kit/or-element.js";
+import { getAssetDescriptorIconTemplate } from "../../kit/or-icon.js";
+import { DefaultColor5, style } from "../style.js";
 
 /** Sent when the user clicks an action of an attribute. */
 class AttributeActionEvent extends CustomEvent {
-  static NAME = 'attribute-action';
+  static NAME = "attribute-action";
 
   constructor(asset, attributeRef, action) {
     super(AttributeActionEvent.NAME, { bubbles: true, composed: true, detail: { asset, attributeRef, action } });
@@ -33,7 +33,7 @@ class AttributeActionEvent extends CustomEvent {
 
 /** Sent when the list of attributes has changed; detail has the loaded assets and the attribute references. */
 class AttributesSelectEvent extends CustomEvent {
-  static NAME = 'attribute-select';
+  static NAME = "attribute-select";
 
   constructor(assets, attributeRefs) {
     super(AttributesSelectEvent.NAME, { bubbles: true, composed: true, detail: { assets, attributeRefs } });
@@ -42,7 +42,7 @@ class AttributesSelectEvent extends CustomEvent {
 
 /** Sent when an attribute is replaced by another one, before the list changes. */
 class AttributeReplaceEvent extends CustomEvent {
-  static NAME = 'attribute-replace';
+  static NAME = "attribute-replace";
 
   constructor(oldRef, newRef) {
     super(AttributeReplaceEvent.NAME, { bubbles: true, composed: true, detail: { oldRef, newRef } });
@@ -187,12 +187,12 @@ export class AttributesPanel extends OrElement {
     if (!this.attributeRefs) {
       this.attributeRefs = [];
     }
-    if (changedProps.has('attributeRefs') && this.attributeRefs) {
+    if (changedProps.has("attributeRefs") && this.attributeRefs) {
       this._assetsLoading = true;
       this.loadAssets()
-        .then(assets => {
+        .then((assets) => {
           // Only dispatch event when it CHANGED, so not from 'undefined' to [];
-          if (changedProps.get('attributeRefs')) {
+          if (changedProps.get("attributeRefs")) {
             this.dispatchEvent(new AttributesSelectEvent(assets, this.attributeRefs));
           }
         })
@@ -204,12 +204,13 @@ export class AttributesPanel extends OrElement {
 
   getLoadedAsset(attrRef) {
     return this.loadedAssets?.find(
-      asset => asset.id === attrRef.id && attrRef.name && asset.attributes?.[attrRef.name] !== undefined);
+      (asset) => asset.id === attrRef.id && attrRef.name && asset.attributes?.[attrRef.name] !== undefined
+    );
   }
 
   removeWidgetAttribute(attributeRef) {
     if (this.attributeRefs != null) {
-      this.attributeRefs = this.attributeRefs.filter(ref => ref !== attributeRef);
+      this.attributeRefs = this.attributeRefs.filter((ref) => ref !== attributeRef);
     }
   }
 
@@ -218,15 +219,16 @@ export class AttributesPanel extends OrElement {
       new OrAssetAttributePicker()
         .setMultiSelect(false)
         .setShowOnlyDatapointAttrs(this.onlyDataAttrs)
-        .setAttributeFilter(this.attributeFilter));
-    dialog.addEventListener(OrAssetAttributePickerPickedEvent.NAME, event => {
+        .setAttributeFilter(this.attributeFilter)
+    );
+    dialog.addEventListener(OrAssetAttributePickerPickedEvent.NAME, (event) => {
       const newRef = event.detail?.[0];
       if (!newRef) return;
-      const index = this.attributeRefs.findIndex(ref => ref.id === oldRef.id && ref.name === oldRef.name);
+      const index = this.attributeRefs.findIndex((ref) => ref.id === oldRef.id && ref.name === oldRef.name);
       if (index < 0) return;
       // Guard against creating a duplicate reference.
-      if (this.attributeRefs.some(ref => ref.id === newRef.id && ref.name === newRef.name)) {
-        showSnackbar(undefined, 'dashboard.attributeAlreadyAdded');
+      if (this.attributeRefs.some((ref) => ref.id === newRef.id && ref.name === newRef.name)) {
+        showSnackbar(undefined, "dashboard.attributeAlreadyAdded");
         return;
       }
       // Notify listeners first so they can migrate per-attribute config (colors, axis, ...) before the list change
@@ -239,7 +241,7 @@ export class AttributesPanel extends OrElement {
   }
 
   async loadAssets() {
-    if (this.attributeRefs.some(ref => !this.getLoadedAsset(ref))) {
+    if (this.attributeRefs.some((ref) => !this.getLoadedAsset(ref))) {
       const assets = await this.fetchAssets(this.attributeRefs);
       this.loadedAssets = assets;
       return assets;
@@ -251,12 +253,12 @@ export class AttributesPanel extends OrElement {
   async fetchAssets(attributeRefs = []) {
     try {
       return await AssetService.queryAssets({
-        ids: attributeRefs.map(ref => ref.id),
-        select: { attributes: attributeRefs.map(ref => ref.name) },
+        ids: attributeRefs.map((ref) => ref.id),
+        select: { attributes: attributeRefs.map((ref) => ref.name) },
       });
     } catch (reason) {
       console.error(reason);
-      showSnackbar(undefined, 'errorOccurred');
+      showSnackbar(undefined, "errorOccurred");
       return [];
     }
   }
@@ -272,7 +274,7 @@ export class AttributesPanel extends OrElement {
       .setAttributeFilter(attributeFilter);
     if (attributeRefs != null) picker.setSelectedAttributes(attributeRefs);
     const dialog = showDialog(picker);
-    dialog.addEventListener(OrAssetAttributePickerPickedEvent.NAME, event => {
+    dialog.addEventListener(OrAssetAttributePickerPickedEvent.NAME, (event) => {
       this.attributeRefs = event.detail;
     });
   }
@@ -280,65 +282,87 @@ export class AttributesPanel extends OrElement {
   render() {
     return html`
       <div>
-        ${when(this.attributeRefs.length > 0, () => html`
-          <div id="attribute-list">
-            ${guard([this.attributeRefs, this.loadedAssets, this.attributeActionCallback, this.attributeLabelCallback,
-              this._assetsLoading], () => html`
-              ${map(
-                this.attributeRefs
-                  .map(attributeRef => {
-                    const asset = this.getLoadedAsset(attributeRef);
-                    const attribute = asset?.attributes?.[attributeRef.name];
-                    const descriptors = AssetModelUtil
-                      .getAttributeAndValueDescriptors(asset?.type, attributeRef.name, attribute);
-                    const label = getAttributeLabel(attribute, descriptors[0], true);
-                    return { asset, attribute, attributeRef, label };
-                  })
-                  .sort(sortByString(item => item.label || item.attributeRef.name || '')),
-                ({ asset, attribute, attributeRef, label }) => {
-                  if (asset && attribute && attributeRef && label) {
-                    const descriptor = AssetModelUtil.getAssetDescriptor(asset.type);
-                    return html`
-                      <div class="attribute-list-item">
-                        <div class="attribute-list-item-icon">
-                          ${when(!!this.attributeIconCallback,
-                            () => this.attributeIconCallback(asset, attribute, descriptor),
-                            () => html`<span>${getAssetDescriptorIconTemplate(descriptor)}</span>`)}
-                        </div>
-                        <div class="attribute-list-item-label">
-                          ${when(!!this.attributeLabelCallback,
-                            () => this.attributeLabelCallback(asset, attribute, label),
-                            () => html`<span>${asset.name}</span><span style="color:grey;">${label}</span>`)}
-                        </div>
-                        ${this.getAttributeActionsTemplate(asset, attributeRef)}
-                      </div>`;
-                  }
-                  // Reference points to an attribute that no longer resolves.
-                  if (!this._assetsLoading && attributeRef) {
-                    return html`
-                      <div class="attribute-list-item broken">
-                        <div class="attribute-list-item-icon"><or-icon icon="link-variant-off"></or-icon></div>
-                        <div class="attribute-list-item-label">
-                          <or-translate class="broken-label" value="brokenReference"></or-translate>
-                          <span style="color:grey;">${attributeRef.name ?? ''}</span>
-                        </div>
-                        ${this.getBrokenAttributeActionsTemplate(attributeRef)}
-                      </div>`;
-                  }
-                  return undefined;
-                })}`)}
-          </div>`,
-          () => html`
-            <span style="padding: 14px 0; display: block;">
+        ${when(
+          this.attributeRefs.length > 0,
+          () =>
+            html` <div id="attribute-list">
+              ${guard(
+                [
+                  this.attributeRefs,
+                  this.loadedAssets,
+                  this.attributeActionCallback,
+                  this.attributeLabelCallback,
+                  this._assetsLoading,
+                ],
+                () =>
+                  html` ${map(
+                    this.attributeRefs
+                      .map((attributeRef) => {
+                        const asset = this.getLoadedAsset(attributeRef);
+                        const attribute = asset?.attributes?.[attributeRef.name];
+                        const descriptors = AssetModelUtil.getAttributeAndValueDescriptors(
+                          asset?.type,
+                          attributeRef.name,
+                          attribute
+                        );
+                        const label = getAttributeLabel(attribute, descriptors[0], true);
+                        return { asset, attribute, attributeRef, label };
+                      })
+                      .sort(sortByString((item) => item.label || item.attributeRef.name || "")),
+                    ({ asset, attribute, attributeRef, label }) => {
+                      if (asset && attribute && attributeRef && label) {
+                        const descriptor = AssetModelUtil.getAssetDescriptor(asset.type);
+                        return html` <div class="attribute-list-item">
+                          <div class="attribute-list-item-icon">
+                            ${when(
+                              !!this.attributeIconCallback,
+                              () => this.attributeIconCallback(asset, attribute, descriptor),
+                              () => html`<span>${getAssetDescriptorIconTemplate(descriptor)}</span>`
+                            )}
+                          </div>
+                          <div class="attribute-list-item-label">
+                            ${when(
+                              !!this.attributeLabelCallback,
+                              () => this.attributeLabelCallback(asset, attribute, label),
+                              () => html`<span>${asset.name}</span><span style="color:grey;">${label}</span>`
+                            )}
+                          </div>
+                          ${this.getAttributeActionsTemplate(asset, attributeRef)}
+                        </div>`;
+                      }
+                      // Reference points to an attribute that no longer resolves.
+                      if (!this._assetsLoading && attributeRef) {
+                        return html` <div class="attribute-list-item broken">
+                          <div class="attribute-list-item-icon"><or-icon icon="link-variant-off"></or-icon></div>
+                          <div class="attribute-list-item-label">
+                            <or-translate class="broken-label" value="brokenReference"></or-translate>
+                            <span style="color:grey;">${attributeRef.name ?? ""}</span>
+                          </div>
+                          ${this.getBrokenAttributeActionsTemplate(attributeRef)}
+                        </div>`;
+                      }
+                      return undefined;
+                    }
+                  )}`
+              )}
+            </div>`,
+          () =>
+            html` <span style="padding: 14px 0; display: block;">
               <or-translate value="noAttributesConnected"></or-translate>
-            </span>`)}
+            </span>`
+        )}
 
         <!-- Button that opens attribute selection -->
-        <or-vaadin-button style="margin-top: 8px;"
+        <or-vaadin-button
+          style="margin-top: 8px;"
           @click=${() =>
-            this.openAttributeSelector(this.attributeRefs, this.multi, this.onlyDataAttrs, this.attributeFilter)}>
-          <or-icon slot="prefix" icon=${this.multi || this.attributeRefs.length === 0 ? 'plus' : 'swap-horizontal'}
-            style="--or-icon-width: 20px; --or-icon-height: 20px"></or-icon>
+            this.openAttributeSelector(this.attributeRefs, this.multi, this.onlyDataAttrs, this.attributeFilter)}
+        >
+          <or-icon
+            slot="prefix"
+            icon=${this.multi || this.attributeRefs.length === 0 ? "plus" : "swap-horizontal"}
+            style="--or-icon-width: 20px; --or-icon-height: 20px"
+          ></or-icon>
           <or-translate value="attribute"></or-translate>
         </or-vaadin-button>
       </div>
@@ -349,11 +373,17 @@ export class AttributesPanel extends OrElement {
     return html`
       <div class="attribute-list-item-actions">
         <!-- Custom actions defined by callback -->
-        ${when(!!this.attributeActionCallback, () => this.attributeActionCallback(attributeRef)
-          .map(action => this.getAttributeActionTemplate(action, asset, attributeRef)))}
+        ${when(!!this.attributeActionCallback, () =>
+          this.attributeActionCallback(attributeRef).map((action) =>
+            this.getAttributeActionTemplate(action, asset, attributeRef)
+          )
+        )}
         <!-- Remove attribute button -->
-        <button class="button-action" title=${i18next.t('delete')}
-          @click=${() => this.removeWidgetAttribute(attributeRef)}>
+        <button
+          class="button-action"
+          title=${i18next.t("delete")}
+          @click=${() => this.removeWidgetAttribute(attributeRef)}
+        >
           <or-icon icon="close-circle"></or-icon>
         </button>
       </div>
@@ -363,12 +393,18 @@ export class AttributesPanel extends OrElement {
   getBrokenAttributeActionsTemplate(attributeRef) {
     return html`
       <div class="attribute-list-item-actions">
-        <button class="button-action" title=${i18next.t('dashboard.replaceAttribute')}
-          @click=${() => this.replaceWidgetAttribute(attributeRef)}>
+        <button
+          class="button-action"
+          title=${i18next.t("dashboard.replaceAttribute")}
+          @click=${() => this.replaceWidgetAttribute(attributeRef)}
+        >
           <or-icon icon="swap-horizontal"></or-icon>
         </button>
-        <button class="button-action" title=${i18next.t('delete')}
-          @click=${() => this.removeWidgetAttribute(attributeRef)}>
+        <button
+          class="button-action"
+          title=${i18next.t("delete")}
+          @click=${() => this.removeWidgetAttribute(attributeRef)}
+        >
           <or-icon icon="close-circle"></or-icon>
         </button>
       </div>
@@ -377,16 +413,21 @@ export class AttributesPanel extends OrElement {
 
   getAttributeActionTemplate(action, asset, attributeRef) {
     const styles = styleMap({
-      '--or-icon-fill': action.active ? (action.color ?? 'inherit') : 'inherit',
-      '--or-icon-fill--hover': action.color ?? 'unset',
+      "--or-icon-fill": action.active ? (action.color ?? "inherit") : "inherit",
+      "--or-icon-fill--hover": action.color ?? "unset",
     });
     return html`
-      <button class="button-action" .disabled=${action.disabled} title=${action.tooltip} style=${styles}
-        @click=${() => this.onAttributeActionClick(asset, attributeRef, action)}>
+      <button
+        class="button-action"
+        .disabled=${action.disabled}
+        title=${action.tooltip}
+        style=${styles}
+        @click=${() => this.onAttributeActionClick(asset, attributeRef, action)}
+      >
         <or-icon icon=${action.icon}></or-icon>
       </button>
     `;
   }
 }
 
-customElements.define('attributes-panel', AttributesPanel);
+customElements.define("attributes-panel", AttributesPanel);

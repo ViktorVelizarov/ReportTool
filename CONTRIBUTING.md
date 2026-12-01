@@ -18,11 +18,11 @@ Every pull request, again on each push to its branch, and every change to `maste
 `.github/workflows/ci.yml` on GitHub Actions; a branch without a pull request can be checked by hand under Actions,
 CI, Run workflow.
 
-| Job | What it does | The same on your machine |
-|---|---|---|
-| Service | Builds the report service with JDK 21, installs Playwright's Chromium and runs all the tests of the service, also those of the PDF export | `cd report-service`, then `./gradlew installBrowser` once and `./gradlew test` |
-| Web page | Runs the tests of the web page with Node.js 24 | `cd frontend`, then `npm test` |
-| Format | Checks that the code is formatted as OpenRemote formats its own, see [Code style](#code-style) | `npm ci` once, then `npm run lint`; and `cd report-service`, then `./gradlew spotlessCheck` |
+| Job          | What it does                                                                                                                                                                                    | The same on your machine                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Service      | Builds the report service with JDK 21, installs Playwright's Chromium and runs all the tests of the service, also those of the PDF export                                                       | `cd report-service`, then `./gradlew installBrowser` once and `./gradlew test`                                  |
+| Web page     | Runs the tests of the web page with Node.js 24                                                                                                                                                  | `cd frontend`, then `npm test`                                                                                  |
+| Format       | Checks that the code is formatted as OpenRemote formats its own, see [Code style](#code-style)                                                                                                  | `npm ci` once, then `npm run lint`; and `cd report-service`, then `./gradlew spotlessCheck`                     |
 | Docker image | Builds the image from `docker/Dockerfile`, starts it without OpenRemote, and checks that it becomes healthy, serves the page and holds no `.env` file; skipped on a commit without a Dockerfile | `docker build -f docker/Dockerfile -t report-studio .`, then `bash .github/scripts/smoke-test.sh report-studio` |
 
 The summary of each run shows the test counts and the size of the image, and the test reports of the service are kept

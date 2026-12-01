@@ -5,12 +5,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { OrElement } from '../../kit/or-element.js';
-import { style } from '../style.js';
+import { OrElement } from "../../kit/or-element.js";
+import { style } from "../style.js";
 
 /** Sent by the settings of a widget when its config has changed; detail is the config. */
 export class WidgetSettingsChangedEvent extends CustomEvent {
-  static NAME = 'settings-changed';
+  static NAME = "settings-changed";
 
   constructor(widgetConfig) {
     super(WidgetSettingsChangedEvent.NAME, { bubbles: true, composed: true, detail: widgetConfig });
@@ -33,13 +33,13 @@ export class WidgetSettings extends OrElement {
 
   // Lit lifecycle for "on every update" which triggers on every property/state change
   willUpdate(changedProps) {
-    if (changedProps.has('widgetConfig') && this.widgetConfig) {
+    if (changedProps.has("widgetConfig") && this.widgetConfig) {
       this.dispatchEvent(new WidgetSettingsChangedEvent(this.widgetConfig));
     }
   }
 
   notifyConfigUpdate() {
-    this.requestUpdate('widgetConfig');
+    this.requestUpdate("widgetConfig");
   }
 
   // getDisplayName(), setDisplayName(name), getEditMode() and getWidgetLocation() are put on the settings by the

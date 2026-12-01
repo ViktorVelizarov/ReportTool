@@ -4,14 +4,14 @@ package com.example.reportservice.web;
 @SuppressWarnings("serial")
 public final class ApiException extends RuntimeException {
 
-    private final int status;
+  private final int status;
 
-    public ApiException(int status, String message) {
-        super(message);
-        this.status = status;
-    }
+  public ApiException(int status, String message) {
+    super(message);
+    this.status = status;
+  }
 
-    public int status() {
-        return status;
-    }
+  public int status() {
+    return status;
+  }
 }

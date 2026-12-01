@@ -11,14 +11,18 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { BarChartInterval } from '../util/chart-helpers.js';
+import { BarChartInterval } from "../util/chart-helpers.js";
 
 /** The minimum and maximum of the axes of a chart; undefined lets the chart choose. */
 const axesOptions = () => ({
   options: { scales: { y: { min: undefined, max: undefined }, y1: { min: undefined, max: undefined } } },
 });
 
-const THRESHOLDS = () => [[0, '#4caf50'], [75, '#ff9800'], [90, '#ef5350']]; // colours of the Material UI palette
+const THRESHOLDS = () => [
+  [0, "#4caf50"],
+  [75, "#ff9800"],
+  [90, "#ef5350"],
+]; // colours of the Material UI palette
 
 export const WIDGET_SPECS = {
   /*
@@ -30,16 +34,21 @@ export const WIDGET_SPECS = {
    *   the bar chart has no time controls.
    */
   barchart: {
-    displayName: 'Bar Chart', displayIcon: 'chart-bar',
-    minColumnWidth: 2, minColumnHeight: 2, defaultColumnWidth: 6, defaultColumnHeight: 4, downloads: ['png'],
+    displayName: "Bar Chart",
+    displayIcon: "chart-bar",
+    minColumnWidth: 2,
+    minColumnHeight: 2,
+    defaultColumnWidth: 6,
+    defaultColumnHeight: 4,
+    downloads: ["png"],
     getDefaultConfig: () => ({
       attributeRefs: [],
       attributeColors: [],
       attributeSettings: {},
-      datapointQuery: { type: 'interval' },
+      datapointQuery: { type: "interval" },
       chartOptions: axesOptions(),
-      defaultTimeWindowKey: '7Days',
-      defaultTimePrefixKey: 'last',
+      defaultTimeWindowKey: "7Days",
+      defaultTimePrefixKey: "last",
       defaultInterval: BarChartInterval.AUTO,
       showLegend: true,
       stacked: false,
@@ -53,15 +62,20 @@ export const WIDGET_SPECS = {
    * min, max and valueType.
    */
   gauge: {
-    displayName: 'Gauge', displayIcon: 'gauge',
-    minColumnWidth: 1, minColumnHeight: 1, defaultColumnWidth: 3, defaultColumnHeight: 3, downloads: ['png'],
+    displayName: "Gauge",
+    displayIcon: "gauge",
+    minColumnWidth: 1,
+    minColumnHeight: 1,
+    defaultColumnWidth: 3,
+    defaultColumnHeight: 3,
+    downloads: ["png"],
     getDefaultConfig: () => ({
       attributeRefs: [],
       thresholds: THRESHOLDS(),
       decimals: 0,
       min: 0,
       max: 100,
-      valueType: 'number',
+      valueType: "number",
     }),
   },
 
@@ -70,12 +84,17 @@ export const WIDGET_SPECS = {
    * markers: [{ attributeRef, coordinates: [x, y] }] with the position of every attribute on the image, in percent.
    */
   image: {
-    displayName: 'Image', displayIcon: 'file-image-marker',
-    minColumnWidth: 1, minColumnHeight: 1, defaultColumnWidth: 5, defaultColumnHeight: 4, downloads: [],
+    displayName: "Image",
+    displayIcon: "file-image-marker",
+    minColumnWidth: 1,
+    minColumnHeight: 1,
+    defaultColumnWidth: 5,
+    defaultColumnHeight: 4,
+    downloads: [],
     getDefaultConfig: () => ({
       attributeRefs: [],
       showTimestampControls: false,
-      imagePath: '',
+      imagePath: "",
       markers: [],
     }),
   },
@@ -87,13 +106,18 @@ export const WIDGET_SPECS = {
    * report.
    */
   kpi: {
-    displayName: 'KPI', displayIcon: 'label',
-    minColumnWidth: 1, minColumnHeight: 1, defaultColumnWidth: 3, defaultColumnHeight: 2, downloads: [],
+    displayName: "KPI",
+    displayIcon: "label",
+    minColumnWidth: 1,
+    minColumnHeight: 1,
+    defaultColumnWidth: 3,
+    defaultColumnHeight: 2,
+    downloads: [],
     getDefaultConfig: () => ({
       attributeRefs: [],
-      period: 'day',
+      period: "day",
       decimals: 0,
-      deltaFormat: 'absolute',
+      deltaFormat: "absolute",
     }),
   },
 
@@ -109,15 +133,20 @@ export const WIDGET_SPECS = {
    *   no time controls.
    */
   linechart: {
-    displayName: 'Line Chart', displayIcon: 'chart-line',
-    minColumnWidth: 2, minColumnHeight: 2, defaultColumnWidth: 6, defaultColumnHeight: 4, downloads: ['png'],
+    displayName: "Line Chart",
+    displayIcon: "chart-line",
+    minColumnWidth: 2,
+    minColumnHeight: 2,
+    defaultColumnWidth: 6,
+    defaultColumnHeight: 4,
+    downloads: ["png"],
     getDefaultConfig: () => ({
       attributeRefs: [],
       attributeColors: [],
-      datapointQuery: { type: 'lttb', amountOfPoints: 200 },
+      datapointQuery: { type: "lttb", amountOfPoints: 200 },
       attributeConfig: {},
       chartOptions: axesOptions(),
-      defaultTimePresetKey: 'last7Days',
+      defaultTimePresetKey: "last7Days",
       showLegend: true,
       showZoomBar: false,
       stacked: false,
@@ -130,8 +159,11 @@ export const WIDGET_SPECS = {
    * number of rows per page) and tableOptions (the numbers of rows the user can choose from).
    */
   table: {
-    displayName: 'Table', displayIcon: 'table',
-    defaultColumnWidth: 6, defaultColumnHeight: 4, downloads: ['csv'],
+    displayName: "Table",
+    displayIcon: "table",
+    defaultColumnWidth: 6,
+    defaultColumnHeight: 4,
+    downloads: ["csv"],
     getDefaultConfig: () => ({
       assetType: undefined,
       allOfType: true,
@@ -144,4 +176,4 @@ export const WIDGET_SPECS = {
 };
 
 /** The files a widget of the type can be exported as: "png" for the charts, "csv" for the table. */
-export const downloadsOf = widgetTypeId => WIDGET_SPECS[widgetTypeId]?.downloads ?? [];
+export const downloadsOf = (widgetTypeId) => WIDGET_SPECS[widgetTypeId]?.downloads ?? [];

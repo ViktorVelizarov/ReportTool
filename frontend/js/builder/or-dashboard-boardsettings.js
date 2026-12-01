@@ -8,16 +8,16 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html, unsafeHTML } from 'lit';
-import { i18next } from '../kit/i18n.js';
-import '../kit/inputs.js';
-import { OrElement } from '../kit/or-element.js';
-import './util/settings-panel.js';
-import { style } from './style.js';
-import { DashboardScalingPreset, sortScreenPresets } from './util/screen-presets.js';
+import { css, html, unsafeHTML } from "lit";
+import { i18next } from "../kit/i18n.js";
+import "../kit/inputs.js";
+import { OrElement } from "../kit/or-element.js";
+import "./util/settings-panel.js";
+import { style } from "./style.js";
+import { DashboardScalingPreset, sortScreenPresets } from "./util/screen-presets.js";
 
-const scalingPresetToString = scalingPreset =>
-  (scalingPreset != null ? i18next.t(`dashboard.presets.${scalingPreset.toLowerCase()}`) : 'undefined');
+const scalingPresetToString = (scalingPreset) =>
+  scalingPreset != null ? i18next.t(`dashboard.presets.${scalingPreset.toLowerCase()}`) : "undefined";
 
 const boardSettingsStyling = css`
   .label {
@@ -37,7 +37,7 @@ export class OrDashboardBoardsettings extends OrElement {
 
   forceParentUpdate(force = false) {
     this.requestUpdate();
-    this.dispatchEvent(new CustomEvent('update', { detail: { force } }));
+    this.dispatchEvent(new CustomEvent("update", { detail: { force } }));
   }
 
   setBreakpoint(presetIndex, value) {
@@ -54,49 +54,63 @@ export class OrDashboardBoardsettings extends OrElement {
   }
 
   scalingPresetTemplate(screenPresets, scalingPresets) {
-    return screenPresets.map(preset => html`
-      <div style="margin-bottom: ${screenPresets.length > 1 ? '24px' : '16px'}">
-        <div class="label">
-          ${unsafeHTML(i18next.t('dashboard.onScreenMyBoardShould')
-            .replace('{{size}}', `<b>${i18next.t(preset.displayName)}</b>`))}
-        </div>
-        <or-vaadin-select
-          .items=${scalingPresets}
-          .value=${preset.scalingPreset}
-          @change=${event => {
-            preset.scalingPreset = event.currentTarget.value;
-            this.forceParentUpdate(true);
-          }}></or-vaadin-select>
-      </div>`);
+    return screenPresets.map(
+      (preset) =>
+        html` <div style="margin-bottom: ${screenPresets.length > 1 ? "24px" : "16px"}">
+          <div class="label">
+            ${unsafeHTML(
+              i18next
+                .t("dashboard.onScreenMyBoardShould")
+                .replace("{{size}}", `<b>${i18next.t(preset.displayName)}</b>`)
+            )}
+          </div>
+          <or-vaadin-select
+            .items=${scalingPresets}
+            .value=${preset.scalingPreset}
+            @change=${(event) => {
+              preset.scalingPreset = event.currentTarget.value;
+              this.forceParentUpdate(true);
+            }}
+          ></or-vaadin-select>
+        </div>`
+    );
   }
 
   screenPresetTemplate(screenPresets, customLabels) {
-    return screenPresets.map((preset, index) => html`
-      <div style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
-        <span style="min-width: 140px;">
-          ${customLabels ? customLabels[index] : `${preset.displayName} ${i18next.t('screen')}`}
-        </span>
-        <or-vaadin-number-field
-          .value=${String(preset.breakpoint ?? '')}
-          min="0"
-          style="width: 110px;"
-          @change=${event => {
-            const element = event.currentTarget;
-            if (element.checkValidity()) this.setBreakpoint(screenPresets.indexOf(preset), Number(element.value));
-          }}>
-          <span slot="prefix">&gt;</span>
-          <span slot="suffix">px</span>
-        </or-vaadin-number-field>
-      </div>`);
+    return screenPresets.map(
+      (preset, index) =>
+        html` <div style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
+          <span style="min-width: 140px;">
+            ${customLabels ? customLabels[index] : `${preset.displayName} ${i18next.t("screen")}`}
+          </span>
+          <or-vaadin-number-field
+            .value=${String(preset.breakpoint ?? "")}
+            min="0"
+            style="width: 110px;"
+            @change=${(event) => {
+              const element = event.currentTarget;
+              if (element.checkValidity()) this.setBreakpoint(screenPresets.indexOf(preset), Number(element.value));
+            }}
+          >
+            <span slot="prefix">&gt;</span>
+            <span slot="suffix">px</span>
+          </or-vaadin-number-field>
+        </div>`
+    );
   }
 
   render() {
     if (!this.template?.screenPresets) {
-      return html`<div style="padding: 24px;"><span><or-translate value="errorOccurred"></or-translate></span></div>`;
+      return html`<div style="padding: 24px;">
+        <span><or-translate value="errorOccurred"></or-translate></span>
+      </div>`;
     }
     const screenPresets = sortScreenPresets(this.template.screenPresets, true);
-    const scalingPresets = [DashboardScalingPreset.KEEP_LAYOUT, DashboardScalingPreset.WRAP_TO_SINGLE_COLUMN,
-      DashboardScalingPreset.BLOCK_DEVICE].map(preset => ({ value: preset, label: scalingPresetToString(preset) }));
+    const scalingPresets = [
+      DashboardScalingPreset.KEEP_LAYOUT,
+      DashboardScalingPreset.WRAP_TO_SINGLE_COLUMN,
+      DashboardScalingPreset.BLOCK_DEVICE,
+    ].map((preset) => ({ value: preset, label: scalingPresetToString(preset) }));
     return html`
       <!-- Layout panel, with options such as 'amount of columns' -->
       <settings-panel displayName="layout" expanded>
@@ -107,17 +121,18 @@ export class OrDashboardBoardsettings extends OrElement {
               .value=${String(this.template.columns)}
               min="1"
               max="24"
-              @change=${event => {
+              @change=${(event) => {
                 const element = event.currentTarget;
                 if (element.checkValidity()) {
                   this.template.columns = Number(element.value);
                   this.forceParentUpdate(true);
                 }
-              }}></or-vaadin-number-field>
+              }}
+            ></or-vaadin-number-field>
           </div>
 
           ${screenPresets.length === 1 ? this.scalingPresetTemplate(screenPresets, scalingPresets) : undefined}
-          ${screenPresets.length === 1 ? this.screenPresetTemplate(screenPresets, ['Mobile breakpoint']) : undefined}
+          ${screenPresets.length === 1 ? this.screenPresetTemplate(screenPresets, ["Mobile breakpoint"]) : undefined}
 
           <div style="margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between;">
             <span style="min-width: 150px;"><or-translate value="dashboard.maxScreenWidth"></or-translate></span>
@@ -125,13 +140,14 @@ export class OrDashboardBoardsettings extends OrElement {
               .value=${String(this.template.maxScreenWidth)}
               min="0"
               style="width: 110px;"
-              @change=${event => {
+              @change=${(event) => {
                 const element = event.currentTarget;
                 if (element.checkValidity()) {
                   this.template.maxScreenWidth = Number(element.value);
                   this.forceParentUpdate(true);
                 }
-              }}>
+              }}
+            >
               <span slot="suffix">px</span>
             </or-vaadin-number-field>
           </div>
@@ -146,4 +162,4 @@ export class OrDashboardBoardsettings extends OrElement {
   }
 }
 
-customElements.define('or-dashboard-boardsettings', OrDashboardBoardsettings);
+customElements.define("or-dashboard-boardsettings", OrDashboardBoardsettings);

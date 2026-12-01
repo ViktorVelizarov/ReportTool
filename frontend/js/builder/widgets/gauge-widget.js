@@ -9,11 +9,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html, when } from 'lit';
-import '../../kit/inputs.js';
-import { GaugeSettings } from '../settings/gauge-settings.js';
-import { WIDGET_SPECS } from '../service/widget-specs.js';
-import { OrAssetWidget } from '../util/or-asset-widget.js';
+import { css, html, when } from "lit";
+import "../../kit/inputs.js";
+import { GaugeSettings } from "../settings/gauge-settings.js";
+import { WIDGET_SPECS } from "../service/widget-specs.js";
+import { OrAssetWidget } from "../util/or-asset-widget.js";
 
 export class GaugeWidget extends OrAssetWidget {
   static properties = { _loading: { state: true } };
@@ -30,8 +30,8 @@ export class GaugeWidget extends OrAssetWidget {
 
   static manifest = {
     ...WIDGET_SPECS.gauge,
-    getContentHtml: config => new GaugeWidget(config),
-    getSettingsHtml: config => new GaugeSettings(config),
+    getContentHtml: (config) => new GaugeWidget(config),
+    getSettingsHtml: (config) => new GaugeSettings(config),
   };
 
   constructor(config) {
@@ -46,11 +46,11 @@ export class GaugeWidget extends OrAssetWidget {
   // WebComponent lifecycle method, that occurs DURING every state update
   willUpdate(changedProps) {
     // If widgetConfig, and the attributeRefs of them have changed...
-    if (changedProps.has('widgetConfig') && this.widgetConfig) {
+    if (changedProps.has("widgetConfig") && this.widgetConfig) {
       const { attributeRefs } = this.widgetConfig;
 
       // Check if list of attributes has changed, based on the cached assets
-      const loadedRefs = attributeRefs?.filter(attrRef => this.isAttributeRefLoaded(attrRef));
+      const loadedRefs = attributeRefs?.filter((attrRef) => this.isAttributeRefLoaded(attrRef));
       if (loadedRefs?.length !== (attributeRefs ? attributeRefs.length : 0)) {
         // Fetch the new list of assets
         this.loadAssets(attributeRefs);
@@ -61,23 +61,23 @@ export class GaugeWidget extends OrAssetWidget {
 
   loadAssets(attributeRefs) {
     if (attributeRefs.length === 0) {
-      this._error = 'noAttributesConnected';
+      this._error = "noAttributesConnected";
       return;
     }
     this._loading = true;
     this._error = undefined;
     this.fetchAssets(attributeRefs)
-      .then(assets => {
+      .then((assets) => {
         this.loadedAssets = assets;
         this.assetAttributes = attributeRefs
-          ?.map(attrRef => {
-            const assetIndex = assets.findIndex(asset => asset.id === attrRef.id);
+          ?.map((attrRef) => {
+            const assetIndex = assets.findIndex((asset) => asset.id === attrRef.id);
             const attribute = assetIndex >= 0 ? assets[assetIndex].attributes?.[attrRef.name] : undefined;
             return attribute ? [assetIndex, attribute] : undefined;
           })
-          .filter(indexAndAttr => !!indexAndAttr);
+          .filter((indexAndAttr) => !!indexAndAttr);
       })
-      .catch(error => {
+      .catch((error) => {
         this._error = error.message;
       })
       .finally(() => {
@@ -95,29 +95,35 @@ export class GaugeWidget extends OrAssetWidget {
           }
           return html`<or-translate id="error-txt" .value=${this._error}></or-translate>`;
         },
-        () => when(
-          this.loadedAssets && this.assetAttributes && this.loadedAssets.length > 0 && this.assetAttributes.length > 0,
-          () => html`
-            <or-gauge
-              .asset=${this.loadedAssets[0]}
-              .assetAttribute=${this.assetAttributes[0]}
-              .thresholds=${this.widgetConfig.thresholds}
-              .decimals=${this.widgetConfig.decimals}
-              .min=${this.widgetConfig.min}
-              .max=${this.widgetConfig.max}
-              style="height: 100%; overflow: hidden;"
-            >
-            </or-gauge>
-          `,
-          () => html`
-            <div style="height: 100%; display: flex; justify-content: center; align-items: center; text-align: center;">
-              <span><or-translate value="noAttributeConnected"></or-translate></span>
-            </div>
-          `,
-        ),
+        () =>
+          when(
+            this.loadedAssets &&
+              this.assetAttributes &&
+              this.loadedAssets.length > 0 &&
+              this.assetAttributes.length > 0,
+            () => html`
+              <or-gauge
+                .asset=${this.loadedAssets[0]}
+                .assetAttribute=${this.assetAttributes[0]}
+                .thresholds=${this.widgetConfig.thresholds}
+                .decimals=${this.widgetConfig.decimals}
+                .min=${this.widgetConfig.min}
+                .max=${this.widgetConfig.max}
+                style="height: 100%; overflow: hidden;"
+              >
+              </or-gauge>
+            `,
+            () => html`
+              <div
+                style="height: 100%; display: flex; justify-content: center; align-items: center; text-align: center;"
+              >
+                <span><or-translate value="noAttributeConnected"></or-translate></span>
+              </div>
+            `
+          )
       )}
     `;
   }
 }
 
-customElements.define('gauge-widget', GaugeWidget);
+customElements.define("gauge-widget", GaugeWidget);

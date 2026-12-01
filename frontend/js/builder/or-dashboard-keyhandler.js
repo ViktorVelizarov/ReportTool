@@ -18,21 +18,21 @@ const OPEN_OVERLAY = /(dialog|overlay)$/;
 export class DashboardKeyEmitter {
   constructor() {
     this._listeners = new Map();
-    window.addEventListener('keydown', event => {
+    window.addEventListener("keydown", (event) => {
       const name = this._eventFor(event);
       if (name && this._listeners.get(name)?.size) {
         event.preventDefault();
-        this._listeners.get(name).forEach(listener => listener(event));
+        this._listeners.get(name).forEach((listener) => listener(event));
       }
     });
   }
 
   _eventFor(event) {
-    if (event.key === 's' && event.ctrlKey) return 'save';
+    if (event.key === "s" && event.ctrlKey) return "save";
     const path = event.composedPath();
-    if (path[0]?.matches?.(EDITABLE) || path.some(node => OPEN_OVERLAY.test(node.localName ?? ''))) return undefined;
-    if (event.key === 'Delete') return 'delete';
-    if (event.key === 'Escape') return 'deselect';
+    if (path[0]?.matches?.(EDITABLE) || path.some((node) => OPEN_OVERLAY.test(node.localName ?? ""))) return undefined;
+    if (event.key === "Delete") return "delete";
+    if (event.key === "Escape") return "deselect";
     return undefined;
   }
 

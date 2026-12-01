@@ -7,4 +7,5 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-export const isAxiosError = payload => typeof payload === 'object' && payload !== null && payload.isAxiosError === true;
+export const isAxiosError = (payload) =>
+  typeof payload === "object" && payload !== null && payload.isAxiosError === true;

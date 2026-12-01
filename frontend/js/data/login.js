@@ -7,7 +7,7 @@
  * the page renews before it expires, as the manager does.
  */
 
-import { ServiceClient } from './service-client.js';
+import { ServiceClient } from "./service-client.js";
 
 const REALM = /^[A-Za-z0-9_-]+$/;
 
@@ -18,12 +18,12 @@ const MIN_VALIDITY_SECONDS = 20;
 const RENEW_EVERY_MS = 10_000;
 
 /** The role of the manager that changing the saved reports needs, as write:insights does for Insights' dashboards. */
-const WRITE_ROLE = 'write:services';
+const WRITE_ROLE = "write:services";
 
 export const Login = {
   /** Makes the Keycloak adapter of the page, whose code is loaded only when there is a login. The tests replace it. */
   async adapter(options) {
-    const { default: Keycloak } = await import('../../vendor/keycloak.js');
+    const { default: Keycloak } = await import("../../vendor/keycloak.js");
     return new Keycloak(options);
   },
 };
@@ -34,8 +34,8 @@ export const Login = {
  * so it is the realm in ?realm=, or master when there is none. Undefined when ?realm= is not a realm name.
  */
 export function loginRealmOf({ search }) {
-  const named = new URLSearchParams(search).get('realm');
-  if (!named) return 'master';
+  const named = new URLSearchParams(search).get("realm");
+  if (!named) return "master";
   return REALM.test(named) ? named : undefined;
 }
 
@@ -46,24 +46,24 @@ export function loginRealmOf({ search }) {
  * service asks too, or the service asks for no login at all.
  */
 export async function logIn(location) {
-  const { required, keycloakUrl, clientId } = await ServiceClient.getJson('/login');
+  const { required, keycloakUrl, clientId } = await ServiceClient.getJson("/login");
   if (!required) return true;
   const realm = loginRealmOf(location);
-  if (!realm) throw new Error('The address of the page names no valid realm');
+  if (!realm) throw new Error("The address of the page names no valid realm");
 
   const keycloak = await Login.adapter({ url: keycloakUrl, realm, clientId });
   try {
-    await keycloak.init({ onLoad: 'login-required', checkLoginIframe: false });
+    await keycloak.init({ onLoad: "login-required", checkLoginIframe: false });
   } catch (error) {
     console.error(error);
-    throw new Error('The login of OpenRemote failed');
+    throw new Error("The login of OpenRemote failed");
   }
   ServiceClient.authorization = async (validForSeconds = MIN_VALIDITY_SECONDS) => {
     try {
       await keycloak.updateToken(validForSeconds);
     } catch {
       keycloak.login(); // the login has ended: the user logs in again
-      throw new Error('The login has ended');
+      throw new Error("The login has ended");
     }
     return `Bearer ${keycloak.token}`;
   };

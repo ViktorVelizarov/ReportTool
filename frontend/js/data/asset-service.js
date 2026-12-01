@@ -4,10 +4,10 @@
  * without a realm it reads the realm of its own service user). The answers have the shape of OpenRemote's.
  */
 
-import { DAY, HOUR } from '../model/time.js';
-import { AssetModelUtil } from './asset-model.js';
-import { ReportContext } from './report-context.js';
-import { ServiceClient } from './service-client.js';
+import { DAY, HOUR } from "../model/time.js";
+import { AssetModelUtil } from "./asset-model.js";
+import { ReportContext } from "./report-context.js";
+import { ServiceClient } from "./service-client.js";
 
 const encode = encodeURIComponent;
 
@@ -20,17 +20,16 @@ function shaped(asset, names) {
   for (const [name, attribute] of Object.entries(asset.attributes ?? {})) {
     if (names && !names.includes(name)) continue;
     const units = AssetModelUtil.getAttributeDescriptor(name, asset.type)?.meta?.units;
-    attributes[name] = units && !attribute.meta?.units
-      ? { ...attribute, meta: { ...attribute.meta, units } }
-      : attribute;
+    attributes[name] =
+      units && !attribute.meta?.units ? { ...attribute, meta: { ...attribute.meta, units } } : attribute;
   }
   return { ...asset, attributes };
 }
 
 /** The assets of a type (of every type if there is none) in the realm, with the named attributes (all if no names). */
 async function listAssets(type, names, realm) {
-  const attributes = names ? names.join(',') || undefined : '*';
-  const { assets } = await ServiceClient.getJson('/assets', { realm, type, attributes });
+  const attributes = names ? names.join(",") || undefined : "*";
+  const { assets } = await ServiceClient.getJson("/assets", { realm, type, attributes });
   return assets;
 }
 
@@ -46,8 +45,8 @@ async function getAsset(id, realm) {
 
 /** The value of a data point as the number of a chart: a flag is 1 or 0, and what is not a number is undefined. */
 function numeric(value) {
-  if (typeof value === 'boolean') return Number(value);
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+  if (typeof value === "boolean") return Number(value);
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 /** Largest-Triangle-Three-Buckets downsampling: keeps the shape of the line with the given number of points. */
@@ -72,8 +71,9 @@ export function lttb(points, amountOfPoints) {
     let bestIndex = Math.floor(i * bucketSize) + 1;
     for (let j = Math.floor(i * bucketSize) + 1; j < nextStart; j++) {
       const area = Math.abs(
-        (points[previous].x - averageX) * (points[j].y - points[previous].y)
-        - (points[previous].x - points[j].x) * (averageY - points[previous].y));
+        (points[previous].x - averageX) * (points[j].y - points[previous].y) -
+          (points[previous].x - points[j].x) * (averageY - points[previous].y)
+      );
       if (area > best) {
         best = area;
         bestIndex = j;
@@ -96,7 +96,8 @@ async function intervalPoints(assetId, attributeName, from, to, { interval, form
   try {
     const points = await ServiceClient.getJson(
       `/assets/${encode(assetId)}/attributes/${encode(attributeName)}/datapoints/interval`,
-      { realm: ReportContext.realm, from, to, interval, formula, gapFill: gapFill ?? false });
+      { realm: ReportContext.realm, from, to, interval, formula, gapFill: gapFill ?? false }
+    );
     return points.map(({ timestamp, value }) => ({ x: timestamp, y: numeric(value) ?? null }));
   } catch (error) {
     if (error.status === 404) return [];
@@ -107,9 +108,11 @@ async function intervalPoints(assetId, attributeName, from, to, { interval, form
 /** The data points of an attribute from from to to (both included), newest first; none for an attribute without. */
 async function storedPoints(assetId, attributeName, from, to) {
   try {
-    return await ServiceClient.getJson(
-      `/assets/${encode(assetId)}/attributes/${encode(attributeName)}/datapoints`,
-      { realm: ReportContext.realm, from, to });
+    return await ServiceClient.getJson(`/assets/${encode(assetId)}/attributes/${encode(attributeName)}/datapoints`, {
+      realm: ReportContext.realm,
+      from,
+      to,
+    });
   } catch (error) {
     if (error.status === 404) return [];
     throw error;
@@ -125,7 +128,8 @@ async function nearestPoint(assetId, attributeName, timestamp) {
   try {
     period = await ServiceClient.getJson(
       `/assets/${encode(assetId)}/attributes/${encode(attributeName)}/datapoints/period`,
-      { realm: ReportContext.realm });
+      { realm: ReportContext.realm }
+    );
   } catch (error) {
     if (error.status === 404) return [];
     throw error;
@@ -158,14 +162,14 @@ export const AssetService = {
     let assets;
     if (ids && !types?.length) {
       // the service has an endpoint for one asset, so a list of ids is read asset by asset
-      assets = (await Promise.all([...new Set(ids)].map(id => getAsset(id, realm)))).filter(Boolean);
+      assets = (await Promise.all([...new Set(ids)].map((id) => getAsset(id, realm)))).filter(Boolean);
     } else {
       const kinds = types?.length ? types : [undefined]; // no type: the assets of every type
-      const lists = await Promise.all(kinds.map(type => listAssets(type, names, realm)));
-      assets = [...new Map(lists.flat().map(asset => [asset.id, asset])).values()];
-      if (ids) assets = assets.filter(asset => ids.includes(asset.id));
+      const lists = await Promise.all(kinds.map((type) => listAssets(type, names, realm)));
+      assets = [...new Map(lists.flat().map((asset) => [asset.id, asset])).values()];
+      if (ids) assets = assets.filter((asset) => ids.includes(asset.id));
     }
-    return assets.map(asset => shaped(asset, names));
+    return assets.map((asset) => shaped(asset, names));
   },
 
   /**
@@ -178,20 +182,21 @@ export const AssetService = {
    * point at or before it, however long ago that was. An attribute without stored data points has none.
    */
   async getDatapoints(assetId, attributeName, query = {}) {
-    if (query.type === 'nearest') {
+    if (query.type === "nearest") {
       const timestamp = new Date(query.timestamp ?? ReportContext.asOf).getTime();
       return nearestPoint(assetId, attributeName, Math.round(timestamp));
     }
     const to = Math.round(query.toTimestamp ?? ReportContext.asOf);
     const from = Math.round(query.fromTimestamp ?? to - DAY);
     if (from > to) return [];
-    if (query.type === 'interval') return intervalPoints(assetId, attributeName, from, to, query);
+    if (query.type === "interval") return intervalPoints(assetId, attributeName, from, to, query);
 
     const stored = await storedPoints(assetId, attributeName, from, to);
-    const points = stored.toReversed() // the service gives the newest first
+    const points = stored
+      .toReversed() // the service gives the newest first
       .map(({ timestamp, value }) => ({ x: timestamp, y: numeric(value) }))
-      .filter(point => point.y !== undefined);
+      .filter((point) => point.y !== undefined);
 
-    return query.type === 'lttb' ? lttb(points, query.amountOfPoints ?? 100) : points;
+    return query.type === "lttb" ? lttb(points, query.amountOfPoints ?? 100) : points;
   },
 };

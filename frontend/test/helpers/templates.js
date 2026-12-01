@@ -4,9 +4,9 @@
  * is.
  */
 
-import { DashboardService } from '../../js/builder/service/dashboard-service.js';
-import { WIDGET_SPECS } from '../../js/builder/service/widget-specs.js';
-import { mergeObjects } from '../../js/data/util.js';
+import { DashboardService } from "../../js/builder/service/dashboard-service.js";
+import { WIDGET_SPECS } from "../../js/builder/service/widget-specs.js";
+import { mergeObjects } from "../../js/data/util.js";
 
 /**
  * widgets: [{ type, name, box: [x, y, width, height] in grid cells, config }]. The ids are made from idPrefix, so that
@@ -22,7 +22,11 @@ export function buildTemplate(idPrefix, widgets) {
       displayName: name,
       widgetTypeId: type,
       gridItem: {
-        id, x, y, w, h,
+        id,
+        x,
+        y,
+        w,
+        h,
         minW: spec.minColumnWidth,
         minH: spec.minColumnHeight,
         noResize: false,

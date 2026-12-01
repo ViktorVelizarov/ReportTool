@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { OrElement } from '../../kit/or-element.js';
+import { OrElement } from "../../kit/or-element.js";
 
 /*
  * A WidgetManifest describes a widget type to the builder:

@@ -8,13 +8,13 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html, when } from 'lit';
-import { objectsEqual } from '../data/util.js';
-import '../kit/inputs.js';
-import { OrElement } from '../kit/or-element.js';
-import '../kit/or-icon.js';
-import { WidgetService } from './service/widget-service.js';
-import { style } from './style.js';
+import { css, html, when } from "lit";
+import { objectsEqual } from "../data/util.js";
+import "../kit/inputs.js";
+import { OrElement } from "../kit/or-element.js";
+import "../kit/or-icon.js";
+import { WidgetService } from "./service/widget-service.js";
+import { style } from "./style.js";
 
 const THROTTLE_MS = 200;
 
@@ -61,7 +61,7 @@ const containerStyle = css`
 `;
 
 export class OrDashboardWidgetContainer extends OrElement {
-  static tagName = 'or-dashboard-widget-container';
+  static tagName = "or-dashboard-widget-container";
 
   static properties = {
     widget: { attribute: false },
@@ -101,13 +101,13 @@ export class OrDashboardWidgetContainer extends OrElement {
 
     // Only update widget if certain properties of widget has changed.
     // For example, when the 'gridItem' field changes, no update is needed since it doesn't apply here.
-    if (changedProps.has('widget') && this.widget) {
-      const oldValue = changedProps.get('widget');
+    if (changedProps.has("widget") && this.widget) {
+      const oldValue = changedProps.get("widget");
       const idChanged = oldValue?.id !== this.widget?.id;
       const nameChanged = oldValue?.displayName !== this.widget?.displayName;
       const configChanged = !objectsEqual(oldValue?.widgetConfig, this.getWidgetConfig());
       if (!(idChanged || nameChanged || configChanged)) {
-        changedProps.delete('widget');
+        changedProps.delete("widget");
       }
     }
 
@@ -122,7 +122,7 @@ export class OrDashboardWidgetContainer extends OrElement {
     }
 
     // Create widget
-    if (changedProps.has('widget') && this.widget) {
+    if (changedProps.has("widget") && this.widget) {
       this.initializeWidgetElem(this.manifest, this.getWidgetConfig());
     }
   }
@@ -130,7 +130,7 @@ export class OrDashboardWidgetContainer extends OrElement {
   firstUpdated(changedProps) {
     super.firstUpdated(changedProps);
 
-    const containerElem = this.renderRoot.querySelector('#widget-container');
+    const containerElem = this.renderRoot.querySelector("#widget-container");
     if (this.orWidget && containerElem) {
       this.resizeObserver?.disconnect();
       let timer;
@@ -140,7 +140,7 @@ export class OrDashboardWidgetContainer extends OrElement {
           const minWidth = this.manifest.minPixelWidth || 0;
           const minHeight = this.manifest.minPixelHeight || 0;
           const isMinimumSize = minWidth < containerElem.clientWidth && minHeight < containerElem.clientHeight;
-          this.error = isMinimumSize ? undefined : 'dashboard.widgetTooSmall';
+          this.error = isMinimumSize ? undefined : "dashboard.widgetTooSmall";
         }, THROTTLE_MS);
       });
       this.resizeObserver.observe(containerElem);
@@ -164,32 +164,45 @@ export class OrDashboardWidgetContainer extends OrElement {
 
   render() {
     const showHeader = !!this.widget.displayName;
-    const tools = !this.editMode ? this.tools ?? [] : [];
+    const tools = !this.editMode ? (this.tools ?? []) : [];
     return html`
-      <div id="widget-container"
-        style="height: calc(100% - 16px); padding: 8px 16px 8px 16px; display: flex; flex-direction: column;">
+      <div
+        id="widget-container"
+        style="height: calc(100% - 16px); padding: 8px 16px 8px 16px; display: flex; flex-direction: column;"
+      >
         <!-- Container title: it wraps onto more lines where Insights cuts it off, as a report is printed -->
-        ${when(showHeader, () => html`
-          <div style="flex: none; min-height: 36px; display: flex; justify-content: space-between; align-items: center;
-            gap: 8px;">
-            <span class="panel-title" style="min-width: 0; flex: 1; overflow-wrap: anywhere; line-height: 1.25;">
-              ${this.widget.displayName?.toUpperCase()}
-            </span>
-            ${when(tools.length, () => html`
-              <div class="tools">
-                ${tools.map(tool => html`
-                  <button class="tool" title=${tool.title} @click=${tool.onClick}>
-                    <or-icon icon=${tool.icon}></or-icon>${tool.label}
-                  </button>`)}
-              </div>`)}
-          </div>`)}
+        ${when(
+          showHeader,
+          () =>
+            html` <div
+              style="flex: none; min-height: 36px; display: flex; justify-content: space-between; align-items: center;
+            gap: 8px;"
+            >
+              <span class="panel-title" style="min-width: 0; flex: 1; overflow-wrap: anywhere; line-height: 1.25;">
+                ${this.widget.displayName?.toUpperCase()}
+              </span>
+              ${when(
+                tools.length,
+                () =>
+                  html` <div class="tools">
+                    ${tools.map(
+                      (tool) =>
+                        html` <button class="tool" title=${tool.title} @click=${tool.onClick}>
+                          <or-icon icon=${tool.icon}></or-icon>${tool.label}
+                        </button>`
+                    )}
+                  </div>`
+              )}
+            </div>`
+        )}
 
         <!-- Content -->
         <div style="flex: 1; min-height: 0;">
           ${when(
             !this.error && !this.loading,
             () => html`${this.orWidget}`,
-            () => html`<or-translate value=${this.error ? this.error : 'loading'}></or-translate>`)}
+            () => html`<or-translate value=${this.error ? this.error : "loading"}></or-translate>`
+          )}
         </div>
       </div>
     `;

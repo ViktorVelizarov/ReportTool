@@ -10,27 +10,28 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { html, when } from 'lit';
-import { OrAttributeBarChart } from '../../../vendor/or-mwc.js';
-import { i18next } from '../../kit/i18n.js';
-import '../../kit/inputs.js';
-import { BarChartSettings } from '../settings/barchart-settings.js';
-import { WIDGET_SPECS } from '../service/widget-specs.js';
-import { hasRef } from '../util/chart-helpers.js';
-import { OrAssetWidget } from '../util/or-asset-widget.js';
-import { reportChart } from '../util/report-chart.js';
-import { followedTimeframe } from '../util/widget-time.js';
+import { html, when } from "lit";
+import { OrAttributeBarChart } from "../../../vendor/or-mwc.js";
+import { i18next } from "../../kit/i18n.js";
+import "../../kit/inputs.js";
+import { BarChartSettings } from "../settings/barchart-settings.js";
+import { WIDGET_SPECS } from "../service/widget-specs.js";
+import { hasRef } from "../util/chart-helpers.js";
+import { OrAssetWidget } from "../util/or-asset-widget.js";
+import { reportChart } from "../util/report-chart.js";
+import { followedTimeframe } from "../util/widget-time.js";
 
 const sameTimeframe = (a, b) =>
   a === b || (a && b && a[0].getTime() === b[0].getTime() && a[1].getTime() === b[1].getTime());
 
 /** The short names of the methods of the bars of an attribute ("AVG", "MAX", ...), in the order of the chart. */
-const methodsOf = (ref, attributeConfig) => Object.keys(attributeConfig)
-  .filter(key => key.startsWith('method') && hasRef(attributeConfig[key], ref))
-  .sort((a, b) => a.localeCompare(b))
-  .map(key => i18next.t(`${key}-short`));
+const methodsOf = (ref, attributeConfig) =>
+  Object.keys(attributeConfig)
+    .filter((key) => key.startsWith("method") && hasRef(attributeConfig[key], ref))
+    .sort((a, b) => a.localeCompare(b))
+    .map((key) => i18next.t(`${key}-short`));
 
-customElements.define('report-barchart', reportChart(OrAttributeBarChart, { mark: 'bar', notesOf: methodsOf }));
+customElements.define("report-barchart", reportChart(OrAttributeBarChart, { mark: "bar", notesOf: methodsOf }));
 
 export class BarChartWidget extends OrAssetWidget {
   static properties = {
@@ -40,8 +41,8 @@ export class BarChartWidget extends OrAssetWidget {
 
   static manifest = {
     ...WIDGET_SPECS.barchart,
-    getContentHtml: config => new BarChartWidget(config),
-    getSettingsHtml: config => new BarChartSettings(config),
+    getContentHtml: (config) => new BarChartWidget(config),
+    getSettingsHtml: (config) => new BarChartSettings(config),
   };
 
   constructor(config) {
@@ -69,19 +70,19 @@ export class BarChartWidget extends OrAssetWidget {
     // Add datapointQuery if not set yet (due to migration)
     if (!this.widgetConfig.datapointQuery) {
       this.widgetConfig.datapointQuery = this.getDefaultQuery();
-      if (!changedProps.has('widgetConfig')) {
-        changedProps.set('widgetConfig', this.widgetConfig);
+      if (!changedProps.has("widgetConfig")) {
+        changedProps.set("widgetConfig", this.widgetConfig);
       }
     }
 
-    if (changedProps.has('widgetConfig') && this.widgetConfig) {
+    if (changedProps.has("widgetConfig") && this.widgetConfig) {
       this.datapointQuery = this.widgetConfig.datapointQuery;
 
       const { attributeRefs } = this.widgetConfig;
       if (attributeRefs.length === 0) {
-        this._error = 'noAttributesConnected';
+        this._error = "noAttributesConnected";
       } else {
-        const missingAssets = attributeRefs?.filter(attrRef => !this.isAttributeRefLoaded(attrRef));
+        const missingAssets = attributeRefs?.filter((attrRef) => !this.isAttributeRefLoaded(attrRef));
         if (missingAssets.length > 0) {
           this.loadAssets(attributeRefs);
         }
@@ -93,22 +94,22 @@ export class BarChartWidget extends OrAssetWidget {
 
   loadAssets(attributeRefs) {
     if (attributeRefs.length === 0) {
-      this._error = 'noAttributesConnected';
+      this._error = "noAttributesConnected";
       return;
     }
     this._loading = true;
     this._error = undefined;
     this.fetchAssets(attributeRefs)
-      .then(assets => {
+      .then((assets) => {
         this.loadedAssets = assets;
-        this.assetAttributes = attributeRefs?.map(attrRef => {
-          const assetIndex = assets.findIndex(asset => asset.id === attrRef.id);
+        this.assetAttributes = attributeRefs?.map((attrRef) => {
+          const assetIndex = assets.findIndex((asset) => asset.id === attrRef.id);
           const foundAsset = assetIndex >= 0 ? assets[assetIndex] : undefined;
           const attribute = foundAsset?.attributes?.[attrRef.name];
           return attribute ? [assetIndex, attribute] : [-1, { name: attrRef.name }];
         });
       })
-      .catch(error => {
+      .catch((error) => {
         this._error = error.message;
       })
       .finally(() => {
@@ -128,32 +129,35 @@ export class BarChartWidget extends OrAssetWidget {
       ${when(
         this._loading,
         () => html`<or-loading-indicator></or-loading-indicator>`,
-        () => when(
-          this._error,
-          () => html`
-            <div style="height: 100%; display: flex; justify-content: center; align-items: center; text-align: center;">
-              <span><or-translate .value=${this._error}></or-translate></span>
-            </div>
-          `,
-          () => html`
-            <report-barchart
-              .assets=${this.loadedAssets}
-              .assetAttributes=${this.assetAttributes}
-              .attributeColors=${this.widgetConfig?.attributeColors}
-              .attributeConfig=${this.widgetConfig?.attributeSettings}
-              .showReportLegend=${!!this.widgetConfig?.showLegend}
-              ?stacked=${this.widgetConfig?.stacked}
-              .interval=${this.widgetConfig?.defaultInterval}
-              .timePrefixKey=${this.widgetConfig?.defaultTimePrefixKey}
-              .timeWindowKey=${this.widgetConfig?.defaultTimeWindowKey}
-              .timeframe=${this.timeframe()}
-              .datapointQuery=${this.datapointQuery}
-              .chartOptions=${this.widgetConfig?.chartOptions}
-              .decimals=${this.widgetConfig?.decimals}
-              style="height: 100%"
-            ></report-barchart>
-          `,
-        ),
+        () =>
+          when(
+            this._error,
+            () => html`
+              <div
+                style="height: 100%; display: flex; justify-content: center; align-items: center; text-align: center;"
+              >
+                <span><or-translate .value=${this._error}></or-translate></span>
+              </div>
+            `,
+            () => html`
+              <report-barchart
+                .assets=${this.loadedAssets}
+                .assetAttributes=${this.assetAttributes}
+                .attributeColors=${this.widgetConfig?.attributeColors}
+                .attributeConfig=${this.widgetConfig?.attributeSettings}
+                .showReportLegend=${!!this.widgetConfig?.showLegend}
+                ?stacked=${this.widgetConfig?.stacked}
+                .interval=${this.widgetConfig?.defaultInterval}
+                .timePrefixKey=${this.widgetConfig?.defaultTimePrefixKey}
+                .timeWindowKey=${this.widgetConfig?.defaultTimeWindowKey}
+                .timeframe=${this.timeframe()}
+                .datapointQuery=${this.datapointQuery}
+                .chartOptions=${this.widgetConfig?.chartOptions}
+                .decimals=${this.widgetConfig?.decimals}
+                style="height: 100%"
+              ></report-barchart>
+            `
+          )
       )}
     `;
   }
@@ -162,8 +166,8 @@ export class BarChartWidget extends OrAssetWidget {
     const now = new Date();
     const monthAgo = new Date(now);
     monthAgo.setDate(monthAgo.getDate() - 30);
-    return { type: 'interval', fromTimestamp: monthAgo.getTime(), toTimestamp: now.getTime() };
+    return { type: "interval", fromTimestamp: monthAgo.getTime(), toTimestamp: now.getTime() };
   }
 }
 
-customElements.define('barchart-widget', BarChartWidget);
+customElements.define("barchart-widget", BarChartWidget);

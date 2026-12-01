@@ -13,22 +13,22 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import './or-dashboard-preview.js';
-import './or-dashboard-sidebar.js';
-import { widgetTypes } from './service/widget-registry.js';
-import { BarChartWidget } from './widgets/barchart-widget.js';
-import { ChartWidget } from './widgets/chart-widget.js';
-import { GaugeWidget } from './widgets/gauge-widget.js';
-import { ImageWidget } from './widgets/image-widget.js';
-import { KpiWidget } from './widgets/kpi-widget.js';
-import { TableWidget } from './widgets/table-widget.js';
+import "./or-dashboard-preview.js";
+import "./or-dashboard-sidebar.js";
+import { widgetTypes } from "./service/widget-registry.js";
+import { BarChartWidget } from "./widgets/barchart-widget.js";
+import { ChartWidget } from "./widgets/chart-widget.js";
+import { GaugeWidget } from "./widgets/gauge-widget.js";
+import { ImageWidget } from "./widgets/image-widget.js";
+import { KpiWidget } from "./widgets/kpi-widget.js";
+import { TableWidget } from "./widgets/table-widget.js";
 
 /** Registers the widget types, the key is the identifier that is saved with a widget (widgetTypeId). */
 export function registerWidgetTypes() {
-  widgetTypes.set('barchart', BarChartWidget.getManifest());
-  widgetTypes.set('gauge', GaugeWidget.getManifest());
-  widgetTypes.set('image', ImageWidget.getManifest());
-  widgetTypes.set('kpi', KpiWidget.getManifest());
-  widgetTypes.set('linechart', ChartWidget.getManifest());
-  widgetTypes.set('table', TableWidget.getManifest());
+  widgetTypes.set("barchart", BarChartWidget.getManifest());
+  widgetTypes.set("gauge", GaugeWidget.getManifest());
+  widgetTypes.set("image", ImageWidget.getManifest());
+  widgetTypes.set("kpi", KpiWidget.getManifest());
+  widgetTypes.set("linechart", ChartWidget.getManifest());
+  widgetTypes.set("table", TableWidget.getManifest());
 }

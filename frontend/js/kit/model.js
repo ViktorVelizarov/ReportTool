@@ -3,4 +3,4 @@
  * points: the asset model that they ask for is the one that the page has read from the report service.
  */
 
-export { AssetModelUtil } from '../data/asset-model.js';
+export { AssetModelUtil } from "../data/asset-model.js";

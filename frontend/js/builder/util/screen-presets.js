@@ -8,10 +8,10 @@
 
 /** What a dashboard does on a screen narrower than a breakpoint. */
 export const DashboardScalingPreset = {
-  KEEP_LAYOUT: 'KEEP_LAYOUT',
-  WRAP_TO_SINGLE_COLUMN: 'WRAP_TO_SINGLE_COLUMN',
-  BLOCK_DEVICE: 'BLOCK_DEVICE',
-  REDIRECT: 'REDIRECT',
+  KEEP_LAYOUT: "KEEP_LAYOUT",
+  WRAP_TO_SINGLE_COLUMN: "WRAP_TO_SINGLE_COLUMN",
+  BLOCK_DEVICE: "BLOCK_DEVICE",
+  REDIRECT: "REDIRECT",
 };
 
 export function sortScreenPresets(presets, largeToSmall = false) {
@@ -27,7 +27,7 @@ export function sortScreenPresets(presets, largeToSmall = false) {
 /** The preset that applies to a grid of the given width: the one with the smallest breakpoint above the width. */
 export function getActivePreset(gridWidth, presets) {
   let activePreset;
-  sortScreenPresets(presets, true).forEach(preset => {
+  sortScreenPresets(presets, true).forEach((preset) => {
     if (preset.breakpoint != null && gridWidth <= preset.breakpoint) {
       activePreset = preset;
     }

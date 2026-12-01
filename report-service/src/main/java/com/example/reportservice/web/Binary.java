@@ -5,4 +5,4 @@ package com.example.reportservice.web;
  *
  * @param contentType the media type of the bytes
  */
-public record Binary(String contentType, byte[] bytes) { }
+public record Binary(String contentType, byte[] bytes) {}

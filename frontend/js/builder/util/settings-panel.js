@@ -5,11 +5,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { classMap, css, html, when } from 'lit';
-import '../../kit/i18n.js';
-import '../../kit/or-icon.js';
-import { OrElement } from '../../kit/or-element.js';
-import { style } from '../style.js';
+import { classMap, css, html, when } from "lit";
+import "../../kit/i18n.js";
+import "../../kit/or-icon.js";
+import { OrElement } from "../../kit/or-element.js";
+import { style } from "../style.js";
 
 const styling = css`
   :host {
@@ -72,12 +72,17 @@ export class SettingsPanel extends OrElement {
       <div id="panel-wrapper">
         <div id="panel-header" @click=${() => this.toggle()}>
           <div id="panel-chevron">
-            <or-icon icon=${this.expanded ? 'chevron-down' : 'chevron-right'}></or-icon>
+            <or-icon icon=${this.expanded ? "chevron-down" : "chevron-right"}></or-icon>
           </div>
-          ${when(this.displayName, () => html`
-            <div id="panel-title"><span><or-translate value=${this.displayName}></or-translate></span></div>`)}
+          ${when(
+            this.displayName,
+            () =>
+              html` <div id="panel-title">
+                <span><or-translate value=${this.displayName}></or-translate></span>
+              </div>`
+          )}
         </div>
-        <div class=${classMap({ 'panel-content': true, 'panel-content--expanded': this.expanded })}>
+        <div class=${classMap({ "panel-content": true, "panel-content--expanded": this.expanded })}>
           <div style="padding-bottom: 16px;"><slot></slot></div>
         </div>
       </div>
@@ -85,4 +90,4 @@ export class SettingsPanel extends OrElement {
   }
 }
 
-customElements.define('settings-panel', SettingsPanel);
+customElements.define("settings-panel", SettingsPanel);

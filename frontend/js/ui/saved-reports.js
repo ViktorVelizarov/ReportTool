@@ -5,10 +5,10 @@
  * lost, when another report is opened and when the page is left.
  */
 
-import { SavedReports } from '../data/saved-reports.js';
-import { hasUnsavedChanges, loadReport, newReport, reportOf, reportSaved, setSavedReports } from '../state.js';
-import { ask } from './dialog.js';
-import { showToast } from './toast.js';
+import { SavedReports } from "../data/saved-reports.js";
+import { hasUnsavedChanges, loadReport, newReport, reportOf, reportSaved, setSavedReports } from "../state.js";
+import { ask } from "./dialog.js";
+import { showToast } from "./toast.js";
 
 const ERROR_MS = 8000;
 
@@ -30,7 +30,7 @@ async function exclusively(work) {
 }
 
 function fail(message) {
-  showToast(message, { tone: 'error', durationMs: ERROR_MS });
+  showToast(message, { tone: "error", durationMs: ERROR_MS });
 }
 
 /** Reads the saved reports of the realm into the state, where they stay null when the service cannot say. */
@@ -42,7 +42,7 @@ export async function readSaved(store) {
     console.error(error);
     fail(`The saved reports could not be read: ${error.message}`);
   }
-  store.update(state => setSavedReports(state, saved));
+  store.update((state) => setSavedReports(state, saved));
 }
 
 /**
@@ -70,14 +70,16 @@ export function persistReport(store) {
     const report = reportOf(state);
     try {
       const saved = await saveAsOpen(state, report);
-      store.update(current => reportSaved(current, saved.id, report));
+      store.update((current) => reportSaved(current, saved.id, report));
       await readSaved(store);
       return saved;
     } catch (error) {
       console.error(error);
-      fail(error.status === 409
-        ? `A saved report is named “${report.name}” already. Give this report another name.`
-        : `“${report.name}” could not be saved: ${error.message}`);
+      fail(
+        error.status === 409
+          ? `A saved report is named “${report.name}” already. Give this report another name.`
+          : `“${report.name}” could not be saved: ${error.message}`
+      );
       return null;
     }
   });
@@ -88,7 +90,7 @@ export async function saveCurrent(store) {
   if (store.get().readOnly || !store.get().template.widgets.length) return;
   const openId = store.get().reportId;
   const saved = await persistReport(store);
-  if (saved) showToast(`${saved.id === openId ? 'Updated' : 'Saved'} “${saved.name}”`, { tone: 'success' });
+  if (saved) showToast(`${saved.id === openId ? "Updated" : "Saved"} “${saved.name}”`, { tone: "success" });
 }
 
 /**
@@ -100,14 +102,14 @@ export async function saveCurrent(store) {
 export async function deleteCurrent(store) {
   const { reportId, saved } = store.get();
   if (!reportId) return;
-  const name = saved?.find(report => report.id === reportId)?.name ?? reportOf(store.get()).name;
+  const name = saved?.find((report) => report.id === reportId)?.name ?? reportOf(store.get()).name;
   const choice = await ask({
-    title: 'Are you sure?',
+    title: "Are you sure?",
     text: `This will delete “${name}” permanently, for everyone who works in this realm.`,
-    confirm: 'Delete',
-    theme: 'error',
+    confirm: "Delete",
+    theme: "error",
   });
-  if (choice !== 'confirm') return;
+  if (choice !== "confirm") return;
   await exclusively(async () => {
     try {
       await SavedReports.remove(reportId);
@@ -119,9 +121,9 @@ export async function deleteCurrent(store) {
       }
     }
     // the author may have opened another report while the question was open: that one stays
-    store.update(state => (state.reportId === reportId ? newReport(state) : state));
+    store.update((state) => (state.reportId === reportId ? newReport(state) : state));
     await readSaved(store);
-    showToast(`Deleted “${name}”`, { tone: 'success' });
+    showToast(`Deleted “${name}”`, { tone: "success" });
   });
 }
 
@@ -130,7 +132,7 @@ function openSaved(store, id, moment) {
   return exclusively(async () => {
     try {
       const report = await SavedReports.open(id);
-      store.update(state => loadReport(state, report, moment()));
+      store.update((state) => loadReport(state, report, moment()));
       showToast(`Opened “${report.name}”`);
     } catch (error) {
       console.error(error);
@@ -140,22 +142,20 @@ function openSaved(store, id, moment) {
 }
 
 /** The values of the select of saved reports that are not a saved report: starting a new one, and asking again. */
-const NEW_REPORT = 'new-report';
-const READ_AGAIN = 'read-again';
+const NEW_REPORT = "new-report";
+const READ_AGAIN = "read-again";
 
 /**
  * The items of the select of the saved reports: a new report, for a user who may make one, and the saved ones. When
  * the service could not say which there are, the select offers to ask again.
  */
 export function savedReportItems(saved, mayWrite = true) {
-  const reports = saved === null
-    ? [{ label: 'Saved reports could not be read. Try again', value: READ_AGAIN }]
-    : saved.map(report => ({ label: report.name, value: report.id }));
+  const reports =
+    saved === null
+      ? [{ label: "Saved reports could not be read. Try again", value: READ_AGAIN }]
+      : saved.map((report) => ({ label: report.name, value: report.id }));
   if (!mayWrite) return reports;
-  return [
-    { label: 'New report', value: NEW_REPORT },
-    ...(reports.length > 0 ? [{ component: 'hr' }, ...reports] : []),
-  ];
+  return [{ label: "New report", value: NEW_REPORT }, ...(reports.length > 0 ? [{ component: "hr" }, ...reports] : [])];
 }
 
 /**
@@ -166,14 +166,15 @@ export function savedReportItems(saved, mayWrite = true) {
 async function settleUnsavedChanges(store) {
   if (!hasUnsavedChanges(store.get())) return true;
   const choice = await ask({
-    title: 'Unsaved changes',
-    text: `“${reportOf(store.get()).name}” has changes that are not saved. If you go on without saving them, `
-      + 'they are lost.',
-    confirm: 'Save and continue',
-    reject: 'Discard changes',
+    title: "Unsaved changes",
+    text:
+      `“${reportOf(store.get()).name}” has changes that are not saved. If you go on without saving them, ` +
+      "they are lost.",
+    confirm: "Save and continue",
+    reject: "Discard changes",
   });
-  if (choice === 'reject') return true;
-  return choice === 'confirm' && (await persistReport(store)) !== null;
+  if (choice === "reject") return true;
+  return choice === "confirm" && (await persistReport(store)) !== null;
 }
 
 /**
@@ -193,9 +194,9 @@ export async function chooseSavedReport(store, value, moment) {
  * save, or to leave, which discards the changes.
  */
 export function warnBeforeLeaving(store) {
-  window.addEventListener('beforeunload', event => {
+  window.addEventListener("beforeunload", (event) => {
     if (!hasUnsavedChanges(store.get())) return;
     event.preventDefault();
-    event.returnValue = ''; // browsers that do not act on the cancelled event ask for this
+    event.returnValue = ""; // browsers that do not act on the cancelled event ask for this
   });
 }
