@@ -110,6 +110,20 @@ class AccessTokensTest {
     }
 
     @Test
+    void refusesATokenThatWasMadeForAnotherClientThanTheManagersAsTheManagerDoes() throws Exception {
+        String otherApplication = keycloak.token("smartcity").claim("azp", "other-application").signed();
+        String noClient = keycloak.token("smartcity").claim("azp", null).signed();
+        String audience = keycloak.token("smartcity").claim("azp", null).claim("aud", List.of("openremote")).signed();
+        String serviceUser = keycloak.token("smartcity").claim("azp", "report-studio")
+                .claim("preferred_username", "service-account-report-studio").signed();
+
+        assertEquals(INVALID, refusal("Bearer " + otherApplication));
+        assertEquals(INVALID, refusal("Bearer " + noClient));
+        assertEquals("jan", login(audience).name(), "the client in the audience, from another server than Keycloak");
+        assertEquals("service-account-report-studio", login(serviceUser).name(), "a service user names its own client");
+    }
+
+    @Test
     void refusesATokenOfARealmThatKeycloakDoesNotHaveOrThatNamesNoRealm() {
         String unknown = keycloak.token("nowhere").signedWith(FakeKeycloak.newKey("key-1"));
         String noRealm = keycloak.token("smartcity").claim("iss", FakeKeycloak.ISSUER_BASE).signed();

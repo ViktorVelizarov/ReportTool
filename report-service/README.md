@@ -87,9 +87,11 @@ ml-forecast service does it. Every call to the endpoints below needs the access 
 logs in to the manager, as `Authorization: Bearer <token>`; only the files of the web interface and the logo of a realm
 (`/branding/logo`) are open to anyone. The service checks the token itself (`AccessTokens`): it has to be signed with
 RS256 by a key of the realm that it is from, have the issuer that Keycloak names for that realm, be an access token
-(not an ID or refresh token) and not have expired, with ten seconds of leeway for clocks that differ. The issuer and
-the keys of a realm are read from Keycloak (`OR_KEYCLOAK`) when the first token of the realm comes in, and the keys are
-kept for five minutes.
+(not an ID or refresh token), be made for the manager's client `openremote` and not have expired, with ten seconds of
+leeway for clocks that differ. The client is the one in `azp`, or in the audience, and a service user may name its own,
+as the manager itself checks it (`TokenVerifierImpl` of OpenRemote): a token that another application of the realm got
+from Keycloak is refused. The issuer and the keys of a realm are read from Keycloak (`OR_KEYCLOAK`) when the first token
+of the realm comes in, and the keys are kept for five minutes.
 
 | Answer | When |
 |--------|------|

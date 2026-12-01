@@ -14,6 +14,7 @@ import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jose.util.Resource;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.nimbusds.jwt.proc.BadJWTException;
 import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import com.nimbusds.jwt.proc.ExpiredJWTException;
@@ -47,6 +48,9 @@ import org.slf4j.LoggerFactory;
  *   <li>it is signed with RS256 by a key of the realm that it says it is from,</li>
  *   <li>its issuer is the one that Keycloak names for that realm,</li>
  *   <li>it is an access token: its {@code typ} is {@code Bearer}, and not that of an ID token or a refresh token,</li>
+ *   <li>it was made for the manager's client {@code openremote} (its {@code azp}, or its audience), or for a service
+ *       user, as the manager itself asks ({@code TokenVerifierImpl} of OpenRemote), and not for another application of
+ *       the realm,</li>
  *   <li>it has not expired, with ten seconds of leeway for clocks that differ.</li>
  * </ul>
  *
@@ -69,6 +73,8 @@ public final class AccessTokens implements Authenticator {
     private static final String SUPER_USER_ROLE = "admin";
     /** The client of the manager, whose roles a token lists under {@code resource_access}. */
     private static final String MANAGER_CLIENT = "openremote";
+    /** How Keycloak starts the name of a service user, the user of a client of its own. */
+    private static final String SERVICE_ACCOUNT_PREFIX = "service-account-";
     private static final int MAX_CLOCK_SKEW_SECONDS = 10;
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final String INVALID = "the login is not valid";
@@ -195,10 +201,31 @@ public final class AccessTokens implements Authenticator {
         DefaultJWTProcessor<SecurityContext> processor = new DefaultJWTProcessor<>();
         processor.setJWSKeySelector(new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, keySource));
         DefaultJWTClaimsVerifier<SecurityContext> claims = new DefaultJWTClaimsVerifier<>(
-                new JWTClaimsSet.Builder().issuer(issuer).claim("typ", "Bearer").build(), Set.of("exp"));
+                new JWTClaimsSet.Builder().issuer(issuer).claim("typ", "Bearer").build(), Set.of("exp")) {
+            @Override
+            public void verify(JWTClaimsSet token, SecurityContext context) throws BadJWTException {
+                super.verify(token, context);
+                requireManagerClient(token);
+            }
+        };
         claims.setMaxClockSkew(MAX_CLOCK_SKEW_SECONDS);
         processor.setJWTClaimsSetVerifier(claims);
         return processor;
+    }
+
+    /**
+     * Refuses a token that Keycloak made for another client of the realm than the manager's, as the manager does: the
+     * client is in {@code azp}, or in the audience for another server than Keycloak, and a service user names its own.
+     */
+    private static void requireManagerClient(JWTClaimsSet token) throws BadJWTException {
+        List<String> audience = token.getAudience();
+        if (MANAGER_CLIENT.equals(token.getClaim("azp")) || audience != null && audience.contains(MANAGER_CLIENT)) {
+            return;
+        }
+        if (token.getClaim("preferred_username") instanceof String name && name.startsWith(SERVICE_ACCOUNT_PREFIX)) {
+            return;
+        }
+        throw new BadJWTException("The token was made for another client than " + MANAGER_CLIENT);
     }
 
     /** Reads the keys of a realm from Keycloak, for the key source of the realm. */
