@@ -123,5 +123,11 @@ services:
       # Behind the proxy the manager has the service's own address, which may show the page in a frame anyway; the
       # address above, inside the stack, is no page's. See "Web interface" in report-service/README.md.
       FRAME_ANCESTORS: ${FRAME_ANCESTORS:-}
+      # The model that writes the text of a report, see "AI text" in report-service/README.md: without the address and
+      # the model AI text is switched off
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-}
     volumes:
       - report-studio-data:/app/data

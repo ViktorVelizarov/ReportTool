@@ -170,7 +170,8 @@ container of its own in the Docker Compose stack of the manager, behind the stac
 To run it:
 
 1. Create the service user as in [Serving every realm](#serving-every-realm), and copy `docker/.env.example` to
-   `docker/.env` (git-ignored) with its client ID and secret.
+   `docker/.env` (git-ignored) with its client ID and secret. For the [AI text](#ai-text), add its `AI_` settings
+   there too.
 2. From the root of the repository: `docker compose -p openremote -f docker/docker-compose.yml up -d --build`. The
    project name `openremote` is that of a stack started with OpenRemote's own file, whose volumes, with their data,
    this then uses; its containers are replaced.
