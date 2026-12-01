@@ -7,6 +7,10 @@ its lines under "Unreleased"; a release turns that into the section of its versi
 
 ## [Unreleased]
 
+### Removed
+
+- Dependabot: it no longer opens pull requests for new versions of the libraries, the base images and the actions.
+
 ## [0.2.0] - 2026-12-01
 
 The Docker deployment (US-29), the login (US-30), the AI text written by a language model (US-21), and CI/CD.
