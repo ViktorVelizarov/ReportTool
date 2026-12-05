@@ -1,6 +1,5 @@
 /** The bar above the report: its name, editing or previewing, the time frame, saved reports, text and export. */
 
-import { downloadsOf } from "../builder/service/widget-specs.js";
 import { AiService } from "../data/ai-service.js";
 import { ReportContext } from "../data/report-context.js";
 import { h, onChange, replaceChildren } from "../dom.js";
@@ -24,7 +23,7 @@ import {
   startGenerating,
 } from "../state.js";
 import { ask } from "./dialog.js";
-import { downloadPdf, mockExport } from "./export.js";
+import { downloadPdf } from "./export.js";
 import { icon } from "./icons.js";
 import { openInstructions } from "./instructions.js";
 import { previewWidth } from "./paper.js";
@@ -111,54 +110,6 @@ async function exportPdf(store, changed) {
   }
 }
 
-function exportFiles(store, kind) {
-  const state = store.get();
-  const count = state.template.widgets.filter((widget) => downloadsOf(widget.widgetTypeId).includes(kind)).length;
-  const extension = count === 1 ? kind : "zip";
-  mockExport(
-    exportFileName(state.name, state.asOf, extension, kind === "png" ? "charts" : "data"),
-    ` with ${plural(count, kind === "png" ? "image" : "table")}`
-  );
-}
-
-/** The list of the export; an item that cannot be used says in its text what it needs. */
-function exportItems(store, changed) {
-  const { widgets } = store.get().template;
-  const kinds = new Set(widgets.flatMap((widget) => downloadsOf(widget.widgetTypeId)));
-  const empty = widgets.length === 0;
-  return [
-    {
-      text: empty ? "PDF report (add a widget first)" : makingPdf ? "PDF report (being made…)" : "PDF report",
-      disabled: empty || makingPdf,
-      onSelect: () => exportPdf(store, changed),
-    },
-    {
-      text: kinds.has("csv") ? "CSV data" : "CSV data (needs a table widget)",
-      disabled: !kinds.has("csv"),
-      onSelect: () => exportFiles(store, "csv"),
-    },
-    {
-      text: kinds.has("png") ? "PNG images" : "PNG images (needs a line chart, bar chart or gauge)",
-      disabled: !kinds.has("png"),
-      onSelect: () => exportFiles(store, "png"),
-    },
-  ];
-}
-
-/**
- * A button that opens a list, as the menu bar of OpenRemote's library does. The item that is chosen runs its onSelect.
- */
-function libraryMenu(title) {
-  const bar = h("or-vaadin-menu-bar", { theme: "dropdown-indicators", title });
-  bar.addEventListener("item-selected", (event) => event.detail.value.onSelect?.());
-  return {
-    bar,
-    show: (text, items) => {
-      bar.items = [{ text, children: items }];
-    },
-  };
-}
-
 /**
  * A button of OpenRemote's library, with the explanation as the title of a span around it: a disabled button does not
  * react to the pointer, so it cannot show a title itself.
@@ -212,7 +163,9 @@ export function mountToolbar(root, store, moment) {
     theme: "primary",
     onclick: () => openInstructions(store, (input) => generate(store, input)),
   });
-  const exportMenu = libraryMenu("Download the report");
+  const { button: exportButton, tip: exportTip } = libraryButton({
+    onclick: () => exportPdf(store, () => drawExport(store.get())),
+  });
   // A user who may only look at the reports, as Insights is for a user without write:insights, gets no button that
   // would change one: no editing, saving, deleting, scheduling or text, and a name they cannot change. Without a
   // model there is no text to generate, so that button is not there either
@@ -226,7 +179,7 @@ export function mountToolbar(root, store, moment) {
       "div",
       { class: "toolbar-actions" },
       writer && [saveTip, deleteTip, scheduleTip, AiService.status.available && generateTip],
-      exportMenu.bar
+      exportTip
     )
   );
 
@@ -244,9 +197,18 @@ export function mountToolbar(root, store, moment) {
   // The lists are made again only when what they show changes, not at every letter typed in the name
   const savedKey = (state) => `${state.saved?.map((report) => `${report.id}:${report.name}`)}#${state.reportId}`;
   const drawSaved = onChange(savedKey, showSaved);
-  const exportKey = (state) => state.template.widgets.map((widget) => widget.widgetTypeId).join();
-  const showExport = () => exportMenu.show("Export", exportItems(store, showExport));
-  const drawExport = onChange(exportKey, showExport);
+  // Export PDF waits while the service makes a PDF: the page asks for one at a time
+  const exportKey = (state) => `${state.template.widgets.length === 0}|${makingPdf}`;
+  const drawExport = onChange(exportKey, (state) => {
+    const empty = state.template.widgets.length === 0;
+    exportButton.disabled = empty || makingPdf;
+    exportTip.title = empty
+      ? "Add at least one widget first"
+      : makingPdf
+        ? "The PDF is being made"
+        : "Download the report as a PDF";
+    replaceChildren(exportButton, icon("download", 18, "prefix"), makingPdf ? "Exporting…" : "Export PDF");
+  });
 
   const scheduleOf = (state) => (state.schedule?.enabled ? describeSchedule(state.schedule) : "");
   const buttonsKey = (state) =>

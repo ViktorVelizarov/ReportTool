@@ -16,11 +16,10 @@ function slugify(text) {
     .replace(/^-+|-+$/g, "");
 }
 
-/** "weekly-grid-report_2026-10-04.pdf", or with a suffix: "weekly-grid-report_2026-10-04_charts.zip". */
-export function exportFileName(reportName, asOf, extension, suffix = "") {
+/** "weekly-grid-report_2026-10-04.pdf". */
+export function exportFileName(reportName, asOf, extension) {
   const date = new Date(asOf).toISOString().slice(0, 10);
-  const parts = [slugify(reportName) || "report", date, suffix].filter(Boolean);
-  return `${parts.join("_")}.${extension}`;
+  return `${slugify(reportName) || "report"}_${date}.${extension}`;
 }
 
 /**

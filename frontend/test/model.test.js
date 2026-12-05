@@ -566,10 +566,9 @@ test("a range shows the year once, or twice when it spans two years", () => {
 
 // --- export names ---
 
-test("file names are made of the report name, the date and what is in the file", () => {
+test("file names are made of the report name and the date; a report without a name is called report", () => {
   assert.equal(exportFileName("Weekly grid report", NOW, "pdf"), "weekly-grid-report_2026-10-04.pdf");
-  assert.equal(exportFileName("Weekly grid report", NOW, "zip", "charts"), "weekly-grid-report_2026-10-04_charts.zip");
-  assert.equal(exportFileName("  ", NOW, "csv", "data"), "report_2026-10-04_data.csv");
+  assert.equal(exportFileName("  ", NOW, "csv"), "report_2026-10-04.csv");
 });
 
 test("names lose accents and anything that is not safe in a file name", () => {

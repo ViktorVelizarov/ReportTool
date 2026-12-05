@@ -12,6 +12,11 @@ its lines under "Unreleased"; a release turns that into the section of its versi
 - An installation guide (`docker/README.md`) for adding a released version to an OpenRemote stack: the service user,
   the settings, the compose service, the route in the proxy, how to check it, and how to upgrade and go back.
 
+### Changed
+
+- Export in the toolbar is one button, Export PDF, instead of a menu: its CSV and PNG entries, which made no file, are
+  gone.
+
 ### Removed
 
 - Dependabot: it no longer opens pull requests for new versions of the libraries, the base images and the actions.
