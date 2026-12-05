@@ -12,21 +12,16 @@ https://github.com/user-attachments/assets/355d9112-56ac-4833-b7b2-c3aebda81769
 ## Features
 
 - Drag-and-drop report builder
-- Line chart, bar chart, KPI, gauge, table and image widgets
 - Live IoT data from OpenRemote
-- Report time frames (last week, last 30 days, last year and more)
-- AI-written report text: introduction, key findings, widget descriptions and conclusion
-- Review and approval of the AI text before it goes into the report
+- Report time frames (last week, last 30 days, last year, and more)
+- AI-written report text: introduction, key findings, widget descriptions, and conclusion
 - PDF export
 - Saved reports
 - Scheduled re-generation of reports with fresh data
 - Login with OpenRemote's Keycloak
-- Permissions that follow the Manager's user roles
-- The realm's colour and logo on the report
-- Runs inside the OpenRemote Manager as an external service
 - Docker deployment
 - CI/CD pipeline with GitHub Actions, releases on the GitHub Container Registry
-- Around 550 automated tests
+- Automated tests
 
 ## Architecture
 
