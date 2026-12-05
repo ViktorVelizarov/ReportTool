@@ -335,7 +335,7 @@ report that cannot be read or written. The AI text has failures of its own, see 
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /export/pdf` | The PDF of the report in the body: A4 landscape, looking as the report does in Preview, with no widget or block of text cut by a page break. The answer is the PDF, `application/pdf`. |
 
-The body is a JSON object that the web interface posts when the author chooses Export, PDF report (`pdfRequest` in
+The body is a JSON object that the web interface posts when the author clicks Export PDF (`pdfRequest` in
 `js/model/exports.js` of the [frontend](../frontend)): `realm` (the realm that the report is about; without it the realm
 of the user), `width` (the width in pixels that the report has in Preview, a whole number from 524 to 4000,
 which is the width that the PDF is laid out in; 1280 when it is left out, and `400` when it is not a whole number in

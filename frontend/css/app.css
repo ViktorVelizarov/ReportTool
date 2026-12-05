@@ -133,7 +133,7 @@ or-dashboard-sidebar {
   margin: -8px -8px -8px 0;
 }
 
-/* The controls of the toolbar are OpenRemote's own: buttons, selects, a menu bar and a text field */
+/* The controls of the toolbar are OpenRemote's own: buttons, selects and a text field */
 
 .tip {
   display: inline-flex;
