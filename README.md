@@ -46,14 +46,6 @@ and the CSV and PNG downloads of a single widget.
 
 ![C4 container diagram: the report author opens the Services page of the OpenRemote Manager, which shows the Report Studio page in an iframe. The page logs the user in with Keycloak and calls the Report Studio service, which serves the page, registers with the Manager, reads its data with the user's token, keeps the saved reports as JSON files and asks a language model for the report text.](docs/architecture.png)
 
-## Prerequisites
-
-- Docker Desktop (or Docker Engine with Compose). The compose file in `docker/` starts OpenRemote's whole stack with
-  Report Studio in it.
-- Git
-- For development outside Docker: JDK 21 (the Gradle wrapper downloads Gradle itself) and Node.js 24 for the tests of
-  the page and the format check
-- Optional: a language model with an OpenAI-compatible API, hosted with an API key or local (Ollama), for the AI text
 
 ## Setup
 
@@ -233,13 +225,6 @@ ReportTool/
 └── README.md
 ```
 
-## License
-
-No license has been chosen yet. The dashboard builder and the components that are ported or bundled from OpenRemote
-are licensed under AGPL-3.0-or-later, so Report Studio can only be distributed under that license as well (see the
-[frontend README](frontend/README.md#license)).
-
-[ci-badge]: https://github.com/ViktorVelizarov/ReportTool/actions/workflows/ci.yml/badge.svg?branch=master
 [ci-runs]: https://github.com/ViktorVelizarov/ReportTool/actions/workflows/ci.yml
 [release-badge]: https://img.shields.io/github/v/release/ViktorVelizarov/ReportTool
 [releases]: https://github.com/ViktorVelizarov/ReportTool/releases
