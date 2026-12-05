@@ -7,9 +7,7 @@
 Report Studio is a reporting tool for [OpenRemote](https://openremote.io), the open-source IoT platform. It is an
 external program/service that users open inside the OpenRemote Web Manager. Using it, users can create customizable reports by drag-and-dropping tables, charts, and other elements onto a report template and filling them with chosen IoT device data, collected over a chosen time frame (last 30 days, week, year, etc.) Once the report is built, the user can save it, export it as a file, set up automatic re-generation of the report with fresh data on a chosen day, use an AI model implemented into the tool to analyze the report's figures, and more.
 
-<!-- Demo video: drag "Video Project 12.mp4" here in GitHub's editor; GitHub puts its link on this line. -->
-
-<!-- Screenshot: Report Studio on the Services page of the Manager, with a report open in Preview. -->
+https://github.com/user-attachments/assets/355d9112-56ac-4833-b7b2-c3aebda81769
 
 ## Features
 
