@@ -1,14 +1,11 @@
 # Report Studio
 
-[ Java 21 | JavaScript | Lit | OpenRemote | Keycloak | Playwright | Docker | HAProxy | GitHub Actions | OpenAI-compatible API ]
+[ Java 21 | JavaScript | Lit | Keycloak | Playwright | Docker | GitHub Actions |
 
 [![CI][ci-badge]][ci-runs] [![Release][release-badge]][releases]
 
 Report Studio is a reporting tool for [OpenRemote](https://openremote.io), the open-source IoT platform. It is an
-external service that users open inside the OpenRemote Manager. Users drag charts, KPIs, gauges and tables of their
-realm's live data onto a page and pick a time frame. A language model can write the text around the figures, which the
-user reviews and approves. The report is then exported as a PDF. Users log in with OpenRemote's Keycloak and only see
-the data that the Manager lets them read.
+external program/service that users open inside the OpenRemote Web Manager. Using it, users can create customizable reports by drag-and-dropping tables, charts, and other elements onto a report template and filling them with chosen IoT device data, collected over a chosen time frame (last 30 days, week, year, etc.) Once the report is built, the user can save it, export it as a file, set up automatic re-generation of the report with fresh data on a chosen day, use an AI model implemented into the tool to analyze the report's figures, and more.
 
 <!-- Screenshot: Report Studio on the Services page of the Manager, with a report open in Preview. -->
 
