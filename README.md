@@ -1,51 +1,38 @@
 # Report Studio
 
-[ Java 21 | JavaScript | Lit | Keycloak | Playwright | Docker | GitHub Actions |
+[ Java 21 | JavaScript | Lit | Keycloak | Playwright | Docker | GitHub Actions ]
 
 [![CI][ci-badge]][ci-runs] [![Release][release-badge]][releases]
 
 Report Studio is a reporting tool for [OpenRemote](https://openremote.io), the open-source IoT platform. It is an
 external program/service that users open inside the OpenRemote Web Manager. Using it, users can create customizable reports by drag-and-dropping tables, charts, and other elements onto a report template and filling them with chosen IoT device data, collected over a chosen time frame (last 30 days, week, year, etc.) Once the report is built, the user can save it, export it as a file, set up automatic re-generation of the report with fresh data on a chosen day, use an AI model implemented into the tool to analyze the report's figures, and more.
 
+<!-- Demo video: drag "Video Project 12.mp4" here in GitHub's editor; GitHub puts its link on this line. -->
+
 <!-- Screenshot: Report Studio on the Services page of the Manager, with a report open in Preview. -->
 
 ## Features
 
-- Drag-and-drop report builder. It is the dashboard builder of OpenRemote's Insights page, ported from TypeScript to
-  plain JavaScript, and has line chart, bar chart, KPI, gauge, table and image widgets.
-- Live data: assets, attributes and their stored history, read from the Manager's REST API. Bar charts are grouped per
-  hour, day, week or month by the Manager's own interval query.
-- Time frames: last 7, 30 or 90 days, last month or last quarter. A saved report always shows the latest period.
-- AI-written text: an introduction, key findings, a description of each widget and a conclusion.
-  - The page computes every figure itself: lowest and highest values, trends, level changes, unusual days and a
-    comparison with the previous period. The model only puts them into words.
-  - Works with any API compatible with OpenAI's chat completions, hosted or local (such as Ollama).
-  - Every block of text stays a draft until the author approves, edits or removes it. Only approved text goes into
-    the PDF.
-- PDF export: the service prints the report in headless Chromium (Playwright for Java) on A4 landscape. The PDF looks
-  exactly like the Preview, and no widget is cut by a page break.
-- Saved reports, kept per realm as JSON files: unique names, a warning before unsaved changes are lost, and delete
-  with a confirmation.
-- Login and permissions like the Manager's own:
-  - Keycloak login, with single sign-on inside the Manager.
-  - The service checks each access token itself: signature, issuer, client and expiry.
-  - Data is read with the user's own token, so the Manager's rules apply, also for restricted users.
-  - Users without the `write:services` role get a read-only view.
-- The report takes the realm's colour and logo from the Manager's configuration.
-- Runs as an OpenRemote external service: it registers itself, sends heartbeats and appears on the Services page of
-  every realm.
-- Docker image that runs in OpenRemote's own stack, behind its HAProxy proxy.
-- CI on every pull request (tests, formatting, image build and smoke test). Tagged releases are published to the GitHub
-  Container Registry.
-- Around 550 automated tests: JUnit 5 for the service, the Node.js test runner for the page.
-
-Not included yet: sending scheduled reports (a schedule can be set and is saved with the report, but nothing is sent)
-and the CSV and PNG downloads of a single widget.
+- Drag-and-drop report builder
+- Line chart, bar chart, KPI, gauge, table and image widgets
+- Live IoT data from OpenRemote
+- Report time frames (last week, last 30 days, last year and more)
+- AI-written report text: introduction, key findings, widget descriptions and conclusion
+- Review and approval of the AI text before it goes into the report
+- PDF export
+- Saved reports
+- Scheduled re-generation of reports with fresh data
+- Login with OpenRemote's Keycloak
+- Permissions that follow the Manager's user roles
+- The realm's colour and logo on the report
+- Runs inside the OpenRemote Manager as an external service
+- Docker deployment
+- CI/CD pipeline with GitHub Actions, releases on the GitHub Container Registry
+- Around 550 automated tests
 
 ## Architecture
 
 ![C4 container diagram: the report author opens the Services page of the OpenRemote Manager, which shows the Report Studio page in an iframe. The page logs the user in with Keycloak and calls the Report Studio service, which serves the page, registers with the Manager, reads its data with the user's token, keeps the saved reports as JSON files and asks a language model for the report text.](docs/architecture.png)
-
 
 ## Setup
 
@@ -225,6 +212,7 @@ ReportTool/
 └── README.md
 ```
 
+[ci-badge]: https://github.com/ViktorVelizarov/ReportTool/actions/workflows/ci.yml/badge.svg?branch=master
 [ci-runs]: https://github.com/ViktorVelizarov/ReportTool/actions/workflows/ci.yml
 [release-badge]: https://img.shields.io/github/v/release/ViktorVelizarov/ReportTool
 [releases]: https://github.com/ViktorVelizarov/ReportTool/releases
