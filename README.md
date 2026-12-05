@@ -46,8 +46,6 @@ version to an existing OpenRemote stack instead, follow the [installation guide]
    cp docker/.env.example docker/.env
    ```
 
-   (On Windows PowerShell: `Copy-Item docker/.env.example docker/.env`.)
-
 3. Start OpenRemote without Report Studio first, because Report Studio needs a service user that you create in the
    Manager. Docker Compose refuses empty credentials, so give them a temporary value in `docker/.env`
    (`REPORT_STUDIO_CLIENT_ID=later` and `REPORT_STUDIO_CLIENT_SECRET=later`), then start the proxy, which also starts
@@ -62,64 +60,13 @@ version to an existing OpenRemote stack instead, follow the [installation guide]
    `report-studio`. Give it the realm role `admin` (Report Studio serves every realm) and the role `write:services`
    (needed to register a service). Copy its client ID and secret into `docker/.env`.
 
-5. Optional: add the `AI_` settings to `docker/.env` to turn on the AI text.
-
-6. Build and start Report Studio:
+5. Build and start Report Studio:
 
    ```bash
    docker compose -p openremote -f docker/docker-compose.yml up -d --build
    ```
 
-7. In the Manager, choose a realm and open Services, Report Studio. It uses the Manager's login, so it does not ask for
-   one.
-
-## Development
-
-Run the service on your machine against the Manager of the Docker stack. First stop the container, so that only one
-Report Studio is registered:
-
-```bash
-docker compose -p openremote -f docker/docker-compose.yml stop report-studio
-```
-
-In `report-service/.env` (copy it from `.env.example`), set the service user's `OR_CLIENT_ID` and `OR_CLIENT_SECRET`
-and these settings, which are for local development only:
-
-```
-OR_MANAGER=https://localhost
-OR_KEYCLOAK=https://localhost/auth
-OR_GLOBAL_SERVICE=true
-OR_INSECURE_TLS=true
-REQUIRE_LOGIN=false
-```
-
-Then install the browser for the PDF export once, and start the service:
-
-```bash
-cd report-service
-./gradlew installBrowser
-./gradlew run --console=plain
-```
-
-Open http://localhost:5000. The page has no build step: the service serves `frontend/` as it is, so restart the
-service after a change. Outside the proxy the page cannot log in, which is why `REQUIRE_LOGIN=false` turns the login
-off.
-
-Tests and the format check, which CI runs on every pull request:
-
-```bash
-# the service, from report-service/
-./gradlew test
-
-# the page, from frontend/
-npm test
-
-# the formatting, from the root of the repository
-npm ci
-npm run lint
-```
-
-[CONTRIBUTING.md](CONTRIBUTING.md) describes the branches, the checks, the code style and how a version is released.
+6. In the Manager, choose a realm and open Services, Report Studio.
 
 ## Environment Variables
 
@@ -146,9 +93,7 @@ only the credentials and the AI settings, and the compose file sets the rest. Th
 
 ## API
 
-Every endpoint except `/login` and `/branding/logo` needs `Authorization: Bearer <access token>` of an OpenRemote user.
-`read:services` and `write:services` are client roles of the Manager. Most endpoints take an optional `?realm=`. The
-[service README](report-service/README.md#live-openremote-data) has the request and response formats.
+Every endpoint except `/login` and `/branding/logo` needs `Authorization: Bearer <access token>` of an OpenRemote user. Most endpoints take an optional `?realm=`. The [service README](report-service/README.md#live-openremote-data) has the request and response formats.
 
 | Method   | Endpoint                                             | Role             | Description                                                                              |
 | -------- | ---------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------- |
