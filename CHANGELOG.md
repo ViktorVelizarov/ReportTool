@@ -9,6 +9,8 @@ its lines under "Unreleased"; a release turns that into the section of its versi
 
 ### Added
 
+- A widget can be added without dragging, so that a report can be built with the keyboard too: a click on its card in
+  the Widgets tab, or Enter or Space while the card has the focus, puts it at the first free place of the report.
 - An installation guide (`docker/README.md`) for adding a released version to an OpenRemote stack: the service user,
   the settings, the compose service, the route in the proxy, how to check it, and how to upgrade and go back.
 
@@ -16,6 +18,15 @@ its lines under "Unreleased"; a release turns that into the section of its versi
 
 - Export in the toolbar is one button, Export PDF, instead of a menu: its CSV and PNG entries, which made no file, are
   gone.
+- Discard text asks "Discard all generated text?" first, as OpenRemote asks before it discards changes: the text, with
+  the author's edits and approvals, cannot be brought back.
+- The KPI follows the time frame of the report, as the charts do, unless "Use the report time frame" is switched off
+  in its settings; only then does it have its own Timeframe (the last hour, day, week, month or year). A KPI in a saved
+  report follows the report too, unless it was saved with that switch off.
+- The hint of the switch "Add insights beyond the widgets" is one short sentence instead of a list of statistics.
+- An error that the report service did not put in words itself, such as the error page of the proxy in front of it,
+  says what went wrong instead of giving the status code. When the page cannot start, it also says who to ask if this
+  keeps happening.
 - The README of the repository describes the whole project: its features, a container diagram (`docs/`), the setup,
   development, the settings, the API and the folders.
 

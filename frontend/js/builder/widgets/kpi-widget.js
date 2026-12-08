@@ -4,8 +4,9 @@
  * AGPL-3.0-or-later (https://github.com/openremote/openremote).
  *
  * Differences: an attribute that the asset no longer has is left out, so that the widget says that no attribute is
- * connected, where the original fails to draw; the card has no period menu, and shows the period before the moment of
- * the report instead of the period before the clock of the browser (see ReportAttributeCard).
+ * connected, where the original fails to draw; the card has no period menu, and shows the time frame of the report, or
+ * with followReportPeriod switched off its period before the moment of the report, instead of the period before the
+ * clock of the browser (see ReportAttributeCard).
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -37,11 +38,14 @@ class ReportAttributeCard extends OrAttributeCard {
     `,
   ];
 
+  /** Whether the card shows the time frame of the report (the widget setting); otherwise it shows its period. */
+  followReportPeriod = true;
+
   /**
-   * OpenRemote's loadData of or-attribute-card 1.32.2, with one change: the card shows the period before the moment of
-   * the report (configRange, as the figures of the generated text have it), where the original takes the period before
-   * the clock of the browser. They differ when the report is made for another moment: a saved report opened with
-   * ?asOf=, or a page that has been open for a while. The current value is still the attribute's value now.
+   * OpenRemote's loadData of or-attribute-card 1.32.2, with one change: the card shows the time frame of the report, or
+   * its period before the moment of the report (configRange, as the figures of the generated text have it), where the
+   * original takes the period before the clock of the browser. The current value is still the attribute's value now,
+   * as in OpenRemote, also when the time frame is over, such as last month.
    */
   async loadData() {
     if (
@@ -60,7 +64,10 @@ class ReportAttributeCard extends OrAttributeCard {
       delete this._dataAbortController;
     }
     this._loading = true;
-    [this._startOfPeriod, this._endOfPeriod] = configRange("kpi", { period: this.period });
+    [this._startOfPeriod, this._endOfPeriod] = configRange("kpi", {
+      period: this.period,
+      followReportPeriod: this.followReportPeriod,
+    });
     const assetId = this.assets[0].id;
     const attributeName = this.assetAttributes[0][1].name;
     this._dataAbortController = new AbortController();
@@ -198,6 +205,7 @@ export class KpiWidget extends OrAssetWidget {
           .assets=${this.loadedAssets}
           .assetAttributes=${this.assetAttributes}
           .period=${this.widgetConfig.period}
+          .followReportPeriod=${this.widgetConfig.followReportPeriod !== false}
           .deltaFormat=${this.widgetConfig.deltaFormat}
           .mainValueDecimals=${this.widgetConfig.decimals}
           showTitle="${false}"

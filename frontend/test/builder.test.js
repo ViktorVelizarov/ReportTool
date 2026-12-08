@@ -20,8 +20,8 @@ const reportRange = [context.period.start.getTime(), context.period.end.getTime(
 
 // --- the time of a widget ---
 
-test("charts follow the time frame of the report unless that is switched off", () => {
-  for (const type of ["linechart", "barchart"]) {
+test("charts and the KPI follow the time frame of the report unless that is switched off", () => {
+  for (const type of ["linechart", "barchart", "kpi"]) {
     assert.deepEqual(configRange(type, WIDGET_SPECS[type].getDefaultConfig(), context), reportRange, type);
   }
   assert.equal(configRange("table", WIDGET_SPECS.table.getDefaultConfig(), context), undefined);
@@ -45,15 +45,16 @@ test("a widget that does not follow the report has the window of its settings", 
     own("barchart", { defaultTimePrefixKey: "last", defaultTimeWindowKey: "24Hours" }),
     window("last", "24Hours")
   );
+  // the period of the KPI before the report moment, as OpenRemote's KPI has it before now
+  assert.deepEqual(own("kpi", {}), [NOW - DAY, NOW]);
+  assert.deepEqual(own("kpi", { period: "week" }), [NOW - 7 * DAY, NOW]);
+  assert.deepEqual(own("kpi", { period: "hour" }), [NOW - HOUR, NOW]);
 });
 
-test("a KPI shows the period before now, as OpenRemote does, whatever the time frame of the report is", () => {
-  const kpi = (config) => configRange("kpi", { ...WIDGET_SPECS.kpi.getDefaultConfig(), ...config }, context);
+test("a KPI saved before it could follow the report follows it, whatever its period", () => {
+  const saved = { attributeRefs: [], period: "week", decimals: 0, deltaFormat: "absolute" };
 
-  assert.deepEqual(kpi({}), [NOW - DAY, NOW]);
-  assert.deepEqual(kpi({ period: "week" }), [NOW - 7 * DAY, NOW]);
-  assert.deepEqual(kpi({ period: "hour" }), [NOW - HOUR, NOW]);
-  assert.deepEqual(kpi({ period: "week", followReportPeriod: true }), [NOW - 7 * DAY, NOW]); // an old setting
+  assert.deepEqual(configRange("kpi", saved, context), reportRange);
 });
 
 test("a preset key is split into its prefix and window, with the first ones for a key that is unknown", () => {
@@ -149,6 +150,22 @@ test("a line chart saved without a number of points gets it, so that it is drawn
 
   assert.deepEqual(corrected.datapointQuery, { type: "lttb", amountOfPoints: 200 });
   assert.equal(WidgetService.correctToConfigSpec(manifest, corrected), corrected); // nothing is left to correct
+});
+
+test("a widget that is added without dragging goes to the first free place, as GridStack finds one", () => {
+  const box = (x, y, w, h) => ({ gridItem: { x, y, w, h } });
+  const place = (widgets, [w, h], columns = 12) => {
+    const added = { id: "new", gridItem: { x: 0, y: 0, w, h } };
+    const { x, y, w: width } = WidgetService.atFirstFreePlace(added, { widgets, columns }).gridItem;
+    return [x, y, width];
+  };
+
+  assert.deepEqual(place([], [3, 2]), [0, 0, 3], "the top left of an empty report");
+  assert.deepEqual(place([box(0, 0, 6, 4)], [3, 2]), [6, 0, 3], "beside a widget");
+  assert.deepEqual(place([box(0, 0, 6, 4), box(6, 0, 6, 4)], [3, 2]), [0, 4, 3], "below a full row");
+  assert.deepEqual(place([box(0, 0, 4, 2), box(8, 0, 4, 2)], [3, 2]), [4, 0, 3], "into a gap that it fits");
+  assert.deepEqual(place([box(0, 0, 4, 2), box(8, 0, 4, 2)], [6, 4]), [0, 2, 6], "not into a gap too narrow");
+  assert.deepEqual(place([box(0, 0, 4, 2)], [6, 4], 4), [0, 2, 4], "as wide as the grid at most");
 });
 
 test("every widget type has a name, an icon, sizes that fit and a fresh default config", () => {

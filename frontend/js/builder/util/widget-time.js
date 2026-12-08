@@ -1,8 +1,7 @@
 /*
- * Which time a widget shows. In Insights every chart has a time window of its own ("this day", "last 7 days", ...). In
- * a report the charts can follow the time frame of the report instead; that is the default, and the widget setting
- * followReportPeriod switches it off. The KPI of OpenRemote has no time frame to give it: it shows the period before
- * now.
+ * Which time a widget shows. In Insights every chart has a time window of its own ("this day", "last 7 days", ...), and
+ * the KPI a period before now (the last hour, day, week, month or year). In a report they follow the time frame of the
+ * report instead; that is the default, and the widget setting followReportPeriod switches it off.
  */
 
 import { ReportContext } from "../../data/report-context.js";
@@ -32,11 +31,13 @@ export function followedTimeframe({ followReportPeriod }, context = ReportContex
   return followReportPeriod !== false && period ? [period.start, period.end] : undefined;
 }
 
-/** [from, to] in milliseconds for a widget: the time frame of the report, or the window of the widget itself. */
-function widgetRange({ followReportPeriod, prefix, windowKey, windows }, context = ReportContext) {
-  const followed = followedTimeframe({ followReportPeriod }, context);
-  if (followed) return followed.map((date) => date.getTime());
-  return getTimeSelectionDates(prefix, windowKey, context.now(), windows).map((date) => date.getTime());
+/**
+ * [from, to] in milliseconds for a widget: the time frame of the report, or the time of the widget itself, which
+ * ownTime gives as dates for the moment of the report.
+ */
+function widgetRange(followReportPeriod, ownTime, context) {
+  const dates = followedTimeframe({ followReportPeriod }, context) ?? ownTime(context.now());
+  return dates.map((date) => date.getTime());
 }
 
 /**
@@ -48,21 +49,16 @@ export function configRange(widgetTypeId, config, context = ReportContext) {
   switch (widgetTypeId) {
     case "linechart": {
       const { prefix, windowKey } = splitPresetKey(config.defaultTimePresetKey, getDefaultTimePrefixOptions());
-      return widgetRange({ followReportPeriod, prefix, windowKey }, context);
+      return widgetRange(followReportPeriod, (now) => getTimeSelectionDates(prefix, windowKey, now), context);
     }
-    case "barchart":
-      return widgetRange(
-        {
-          followReportPeriod,
-          prefix: config.defaultTimePrefixKey,
-          windowKey: config.defaultTimeWindowKey,
-        },
-        context
-      );
+    case "barchart": {
+      const { defaultTimePrefixKey: prefix, defaultTimeWindowKey: windowKey } = config;
+      return widgetRange(followReportPeriod, (now) => getTimeSelectionDates(prefix, windowKey, now), context);
+    }
     case "kpi": {
-      // the period before now, as in OpenRemote: it does not follow the report
-      const now = context.now();
-      return [addToDate(now, KPI_PERIOD_UNITS[config.period] ?? "days", -1).getTime(), now.getTime()];
+      // its own period is the one before the report moment, as OpenRemote's is the one before now
+      const unit = KPI_PERIOD_UNITS[config.period] ?? "days";
+      return widgetRange(followReportPeriod, (now) => [addToDate(now, unit, -1), now], context);
     }
     default:
       return undefined;

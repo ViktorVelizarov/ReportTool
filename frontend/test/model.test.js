@@ -711,7 +711,7 @@ test("a KPI also gives what its card shows: the current value and the change ove
   const { widgets } = await buildReport(REPORT, context);
 
   const salinity = widgets.find((widget) => widget.name === "Salinity");
-  const [from, to] = [NOW - DAY, NOW]; // the day before now: a KPI does not follow the time frame of the report
+  const [from, to] = [NOW - DAY, NOW]; // the day before now: this KPI has a period of its own
   assert.deepEqual(salinity.range, [from, to]);
   const points = await AssetService.getDatapoints(IDS.sensor, "salinity", { fromTimestamp: from, toTimestamp: to });
   const [entry] = salinity.entries;
@@ -723,6 +723,26 @@ test("a KPI also gives what its card shows: the current value and the change ove
   const temperature = widgets.find((widget) => widget.name === "Soil temperature").entries[0];
   assert.equal(temperature.value, undefined, "no value yet");
   assert.equal(temperature.change, null, "no data points, so no change; the card shows a 0 there");
+});
+
+test("a KPI that follows the report gives its figures and its change over the time frame of the report", async () => {
+  const template = buildTemplate("follow", [
+    { type: "kpi", name: "Salinity", box: [0, 0, 3, 2], config: { attributeRefs: [ref(IDS.sensor, "salinity")] } },
+  ]);
+  const kpiFor = async (periodId) => (await buildReport({ name: "KPI", template }, contextFor(periodId))).widgets[0];
+
+  const kpi = await kpiFor("last7");
+  const { start, end } = contextFor("last7").period;
+  const [from, to] = [start.getTime(), end.getTime()];
+  assert.deepEqual(kpi.range, [from, to]);
+  const points = await AssetService.getDatapoints(IDS.sensor, "salinity", { fromTimestamp: from, toTimestamp: to });
+  const [entry] = kpi.entries;
+  assert.deepEqual(entry.stats, summarize(points));
+  assert.equal(entry.change, cardChange({ first: points[0].y, latest: points.at(-1).y }, false));
+  assert.deepEqual([entry.value, entry.afterTimeFrame], ["28", false]);
+
+  const [past] = (await kpiFor("lastMonth")).entries;
+  assert.equal(past.afterTimeFrame, true, "September is over, so the current value came after it");
 });
 
 test("a KPI rounds its value to its decimals and gives its change as a percentage when it is set so", async () => {
@@ -861,7 +881,7 @@ test("a KPI marks its current value as after its period when the report is made 
       .filter((widget) => widget.type === "kpi")
       .map(({ entries }) => entries[0]);
 
-  // the period of a KPI ends at the report moment; the values of the assets came an hour before NOW
+  // the own period of the salinity KPI ends at the report moment; the values of the assets came an hour before NOW
   assert.deepEqual(
     (await kpisAt(NOW)).map((kpi) => kpi.afterTimeFrame),
     [false, false]
@@ -1110,11 +1130,11 @@ test("the figures list the widgets in reading order, each with what it shows", a
       "2. Tank level (Gauge)",
       "3. Nutrients (Bar Chart)",
       "4. Salinity (KPI), 3 Oct – 4 Oct 2026",
-      "5. Soil temperature (KPI), 3 Oct – 4 Oct 2026",
+      "5. Soil temperature (KPI)",
       "6. Irrigation (Table)",
       "7. Site plan (Image)",
     ]
-  ); // a KPI shows the day before now, not the time frame of the report
+  ); // a KPI with a period of its own has its dates, one that follows the report has none
   // an attribute over time: its name, and its figures one below the other
   const flow = groups[0].split("\n");
   assert.deepEqual(
@@ -1386,8 +1406,7 @@ test("a KPI starts with what its card shows, and says what it does not have", as
   );
   assert.equal(
     groups[4],
-    "5. Soil temperature (KPI), 3 Oct – 4 Oct 2026\n" +
-      "- Temperature, Soil sensor: no value yet; no data points in this time frame"
+    "5. Soil temperature (KPI)\n- Temperature, Soil sensor: no value yet; no data points in this time frame"
   );
 });
 test("the figures are rounded as the report shows them, with the moment of the lowest and the highest", () => {

@@ -101,9 +101,10 @@ export const WIDGET_SPECS = {
 
   /*
    * The config of the KPI widget (KpiWidgetConfig): attributeRefs, period ("year" | "month" | "week" | "day" | "hour"),
-   * decimals and deltaFormat ("absolute" | "percentage"); Insights' showTimestampControls is left out, as the KPI has
-   * no period menu in a report. The KPI shows the last hour, day, week, month or year up to now, it does not follow the
-   * report.
+   * decimals, deltaFormat ("absolute" | "percentage") and followReportPeriod; Insights' showTimestampControls is left
+   * out, as the KPI has no period menu in a report. The KPI follows the time frame of the report; with
+   * followReportPeriod switched off it shows its period, the last hour, day, week, month or year up to the report
+   * moment, as in Insights.
    */
   kpi: {
     displayName: "KPI",
@@ -118,6 +119,7 @@ export const WIDGET_SPECS = {
       period: "day",
       decimals: 0,
       deltaFormat: "absolute",
+      followReportPeriod: true,
     }),
   },
 

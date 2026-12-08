@@ -4,8 +4,9 @@
  * the dashboard; while a widget is selected, the settings of that widget take their place. Original: Copyright 2026,
  * OpenRemote Inc., AGPL-3.0-or-later (https://github.com/openremote/openremote).
  *
- * Events: "delete-widget" (detail: the widget; whoever listens asks "Are you sure?" first, as the builder of OpenRemote
- * does), "deselect", "widget-update" (detail: the changed widget) and "board-update" (detail: { template, force }).
+ * Events: "add-widget" (detail: the widget type that was chosen without dragging), "delete-widget" (detail: the widget;
+ * whoever listens asks "Are you sure?" first, as the builder of OpenRemote does), "deselect", "widget-update" (detail:
+ * the changed widget) and "board-update" (detail: { template, force }).
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -117,7 +118,11 @@ export class OrDashboardSidebar extends OrElement {
           ></or-mwc-tabs>
         </div>
         <div style="flex: 1;">
-          <or-dashboard-browser id="browser" style=${this.sidebarMenuIndex !== 0 ? "display: none;" : ""}>
+          <or-dashboard-browser
+            id="browser"
+            style=${this.sidebarMenuIndex !== 0 ? "display: none;" : ""}
+            @add-widget=${(event) => this.dispatchEvent(new CustomEvent("add-widget", { detail: event.detail }))}
+          >
           </or-dashboard-browser>
           <or-dashboard-boardsettings
             style=${this.sidebarMenuIndex !== 1 ? "display: none;" : ""}
