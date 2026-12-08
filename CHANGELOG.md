@@ -16,6 +16,8 @@ its lines under "Unreleased"; a release turns that into the section of its versi
 
 - Export in the toolbar is one button, Export PDF, instead of a menu: its CSV and PNG entries, which made no file, are
   gone.
+- Discard text asks "Discard all generated text?" first, as OpenRemote asks before it discards changes: the text, with
+  the author's edits and approvals, cannot be brought back.
 - The README of the repository describes the whole project: its features, a container diagram (`docs/`), the setup,
   development, the settings, the API and the folders.
 

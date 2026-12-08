@@ -15,12 +15,27 @@ import { resolvePeriod } from "../model/periods.js";
 import { readingOrder } from "../model/report.js";
 import { approveAllBlocks, countDrafts, removeAllBlocks } from "../state.js";
 import { createBlockView } from "./blocks.js";
+import { ask } from "./dialog.js";
 import { icon } from "./icons.js";
 
 const coverKey = (state) => [state.name, state.periodId, state.asOf, state.template.widgets.length].join("|");
 
 const hasDescriptions = (ai) =>
   ai?.status === "loading" || Object.keys(ai?.blocks ?? {}).some((id) => id.startsWith("desc:"));
+
+/**
+ * Removes all generated text, with the author's edits and approvals, once the author confirms it: nothing brings it
+ * back. The question is the one OpenRemote asks before changes are discarded, as on its Assets page.
+ */
+async function discardText(store) {
+  const choice = await ask({
+    title: "Discard all generated text?",
+    text: "Your edits and approvals are lost too.",
+    confirm: "Discard",
+    theme: "error",
+  });
+  if (choice === "confirm") store.update(removeAllBlocks);
+}
 
 export function mountPaper(root, store) {
   const cover = h("header", { class: "cover" });
@@ -79,7 +94,7 @@ export function mountPaper(root, store) {
     );
   });
 
-  const button = (text, theme, change) => h("or-vaadin-button", { theme, onclick: () => store.update(change) }, text);
+  const button = (text, theme, onclick) => h("or-vaadin-button", { theme, onclick }, text);
 
   function drawBanner(ai) {
     banner.hidden = ai?.status !== "ready";
@@ -102,8 +117,8 @@ export function mountPaper(root, store) {
       h(
         "div",
         { class: "ai-banner-actions" },
-        drafts > 0 && button("Approve all", "primary small", approveAllBlocks),
-        button("Discard text", "tertiary error small", removeAllBlocks)
+        drafts > 0 && button("Approve all", "primary small", () => store.update(approveAllBlocks)),
+        button("Discard text", "tertiary error small", () => discardText(store))
       )
     );
   }
