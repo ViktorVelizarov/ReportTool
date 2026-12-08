@@ -59,7 +59,7 @@ const FIGURES_RULE =
 const BEYOND_WIDGETS_RULE =
   "- Every attribute also has the figures that its widget does not show, whatever its " +
   "widget. A gauge and an image show only the current value, and a KPI its current value and its change; the " +
-  "figures under them are of the time frame of the report, for a KPI of its own period.";
+  "figures under them are of the time frame of the report, or of the dates in the heading of their widget.";
 
 /** The rule for the figures of the time before, when the model is given them (previousPeriod). */
 const PREVIOUS_PERIOD_RULE =

@@ -54,7 +54,13 @@ export const REPORT = {
         decimals: 1,
       },
     },
-    { type: "kpi", name: "Salinity", box: [6, 5, 3, 2], config: { attributeRefs: [SALINITY], decimals: 1 } },
+    // a KPI with a period of its own, the day before the report moment; the other one follows the report
+    {
+      type: "kpi",
+      name: "Salinity",
+      box: [6, 5, 3, 2],
+      config: { attributeRefs: [SALINITY], decimals: 1, followReportPeriod: false },
+    },
     {
       type: "kpi",
       name: "Soil temperature",

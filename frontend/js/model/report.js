@@ -112,10 +112,11 @@ function shownValue(type, config, attribute) {
 const valueAfter = ({ value, timestamp }, [, to]) => value != null && timestamp > to + HOUR;
 
 /**
- * An attribute of a KPI: its figures over the period of the KPI, and the two figures that the card itself shows, which
- * are the current value and the change from the first to the last data point of the period. The change is null without
- * data points, where the card shows a 0. afterTimeFrame says whether the current value came after the period, which
- * ends at the report moment: when the report is made for an earlier moment, or the page has been open for a while.
+ * An attribute of a KPI: its figures over the period of the KPI (the time frame of the report, unless the KPI has a
+ * period of its own), and the two figures that the card itself shows, which are the current value and the change from
+ * the first to the last data point of the period. The change is null without data points, where the card shows a 0.
+ * afterTimeFrame says whether the current value came after the period: when the period is over, as last month is, or
+ * when the report is made for an earlier moment, or the page has been open for a while.
  */
 async function kpiEntry(item, range, config) {
   const entry = await seriesEntry(item, range);

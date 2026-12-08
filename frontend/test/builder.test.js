@@ -20,8 +20,8 @@ const reportRange = [context.period.start.getTime(), context.period.end.getTime(
 
 // --- the time of a widget ---
 
-test("charts follow the time frame of the report unless that is switched off", () => {
-  for (const type of ["linechart", "barchart"]) {
+test("charts and the KPI follow the time frame of the report unless that is switched off", () => {
+  for (const type of ["linechart", "barchart", "kpi"]) {
     assert.deepEqual(configRange(type, WIDGET_SPECS[type].getDefaultConfig(), context), reportRange, type);
   }
   assert.equal(configRange("table", WIDGET_SPECS.table.getDefaultConfig(), context), undefined);
@@ -45,15 +45,16 @@ test("a widget that does not follow the report has the window of its settings", 
     own("barchart", { defaultTimePrefixKey: "last", defaultTimeWindowKey: "24Hours" }),
     window("last", "24Hours")
   );
+  // the period of the KPI before the report moment, as OpenRemote's KPI has it before now
+  assert.deepEqual(own("kpi", {}), [NOW - DAY, NOW]);
+  assert.deepEqual(own("kpi", { period: "week" }), [NOW - 7 * DAY, NOW]);
+  assert.deepEqual(own("kpi", { period: "hour" }), [NOW - HOUR, NOW]);
 });
 
-test("a KPI shows the period before now, as OpenRemote does, whatever the time frame of the report is", () => {
-  const kpi = (config) => configRange("kpi", { ...WIDGET_SPECS.kpi.getDefaultConfig(), ...config }, context);
+test("a KPI saved before it could follow the report follows it, whatever its period", () => {
+  const saved = { attributeRefs: [], period: "week", decimals: 0, deltaFormat: "absolute" };
 
-  assert.deepEqual(kpi({}), [NOW - DAY, NOW]);
-  assert.deepEqual(kpi({ period: "week" }), [NOW - 7 * DAY, NOW]);
-  assert.deepEqual(kpi({ period: "hour" }), [NOW - HOUR, NOW]);
-  assert.deepEqual(kpi({ period: "week", followReportPeriod: true }), [NOW - 7 * DAY, NOW]); // an old setting
+  assert.deepEqual(configRange("kpi", saved, context), reportRange);
 });
 
 test("a preset key is split into its prefix and window, with the first ones for a key that is unknown", () => {

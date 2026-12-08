@@ -2,14 +2,14 @@
  * Ported to plain JavaScript from OpenRemote's or-dashboard-builder (src/settings/kpi-settings.ts).
  * Original: Copyright 2026, OpenRemote Inc., AGPL-3.0-or-later (https://github.com/openremote/openremote).
  *
- * The KPI of OpenRemote shows the last hour, day, week, month or year up to now, so it does not follow the time frame
- * of the report, and its settings have no choice for that. Left out: "Allow time range selection", as the KPI has no
- * period menu in a report (see kpi-widget.js).
+ * In place of "Allow time range selection", which is left out as the KPI has no period menu in a report (see
+ * kpi-widget.js): the choice to follow the time frame of the report, as the charts have it. It is on unless it is
+ * switched off; only then is the Timeframe of the KPI (the last hour, day, week, month or year) chosen.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { html } from "lit";
+import { css, html, when } from "lit";
 import { NUMERIC_VALUE_TYPES } from "../../data/asset-model.js";
 import { i18next } from "../../kit/i18n.js";
 import "../../kit/inputs.js";
@@ -22,8 +22,25 @@ const attributeFilter = (attribute) => NUMERIC_VALUE_TYPES.includes(attribute.ty
 /** The periods that a KPI can show. */
 const KPI_PERIODS = ["year", "month", "week", "day", "hour"];
 
+const styling = css`
+  .switch-container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .hint {
+    color: #6b7280;
+    font-size: 13px;
+  }
+`;
+
 export class KpiSettings extends AssetWidgetSettings {
+  static styles = [...super.styles, styling];
+
   render() {
+    const follow = this.widgetConfig.followReportPeriod !== false;
     return html`
       <div>
         <!-- Attribute selector -->
@@ -39,13 +56,26 @@ export class KpiSettings extends AssetWidgetSettings {
         <!-- Display settings -->
         <settings-panel displayName="display" expanded>
           <div style="display: flex; flex-direction: column; gap: 8px;">
-            <or-vaadin-select
-              .items=${KPI_PERIODS.map((item) => ({ value: item, label: i18next.t(item) }))}
-              .value=${this.widgetConfig.period}
-              @change=${(event) => this.onTimeframeSelect(event)}
-            >
-              <or-translate slot="label" value="timeframe"></or-translate>
-            </or-vaadin-select>
+            <div class="switch-container">
+              <span><or-translate value="report.followReport"></or-translate></span>
+              <or-vaadin-toggle
+                ?checked=${follow}
+                @change=${(event) => this.onFollowReportToggle(event)}
+              ></or-vaadin-toggle>
+            </div>
+            ${when(
+              follow,
+              () => html`<span class="hint"><or-translate value="report.followReportHint"></or-translate></span>`,
+              () => html`
+                <or-vaadin-select
+                  .items=${KPI_PERIODS.map((item) => ({ value: item, label: i18next.t(item) }))}
+                  .value=${this.widgetConfig.period}
+                  @change=${(event) => this.onTimeframeSelect(event)}
+                >
+                  <or-translate slot="label" value="timeframe"></or-translate>
+                </or-vaadin-select>
+              `
+            )}
           </div>
         </settings-panel>
 
@@ -79,6 +109,11 @@ export class KpiSettings extends AssetWidgetSettings {
       const asset = event.detail.assets.find((item) => item.id === attributeRef.id);
       this.setDisplayName(asset ? `${asset.name} - ${attributeRef.name}` : `${attributeRef.name}`);
     }
+    this.notifyConfigUpdate();
+  }
+
+  onFollowReportToggle(event) {
+    this.widgetConfig.followReportPeriod = event.currentTarget.checked;
     this.notifyConfigUpdate();
   }
 

@@ -18,6 +18,9 @@ its lines under "Unreleased"; a release turns that into the section of its versi
   gone.
 - Discard text asks "Discard all generated text?" first, as OpenRemote asks before it discards changes: the text, with
   the author's edits and approvals, cannot be brought back.
+- The KPI follows the time frame of the report, as the charts do, unless "Use the report time frame" is switched off
+  in its settings; only then does it have its own Timeframe (the last hour, day, week, month or year). A KPI in a saved
+  report follows the report too, unless it was saved with that switch off.
 - The README of the repository describes the whole project: its features, a container diagram (`docs/`), the setup,
   development, the settings, the API and the folders.
 
