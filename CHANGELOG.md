@@ -23,6 +23,7 @@ its lines under "Unreleased"; a release turns that into the section of its versi
 - The KPI follows the time frame of the report, as the charts do, unless "Use the report time frame" is switched off
   in its settings; only then does it have its own Timeframe (the last hour, day, week, month or year). A KPI in a saved
   report follows the report too, unless it was saved with that switch off.
+- The hint of the switch "Add insights beyond the widgets" is one short sentence instead of a list of statistics.
 - The README of the repository describes the whole project: its features, a container diagram (`docs/`), the setup,
   development, the settings, the API and the folders.
 

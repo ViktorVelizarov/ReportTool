@@ -31,10 +31,7 @@ export const SWITCHES = [
   {
     id: "beyondWidgets",
     label: "Add insights beyond the widgets",
-    hint:
-      "Every figure of every attribute that its widget does not show: the average, lowest and highest, rises and " +
-      "drops, level changes, the trend, days that stand out, gaps and values that stood still, also for KPIs, gauges " +
-      "and images.",
+    hint: "Also give the AI figures that the widgets do not show, such as trends and days that stand out.",
   },
   {
     id: "previousPeriod",
