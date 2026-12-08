@@ -134,17 +134,30 @@ test("an answer that is not a success is an error with the message of the servic
 
   const fetch = ServiceClient.fetch;
   try {
-    ServiceClient.fetch = async () => ({
-      ok: false,
-      status: 500,
-      json: async () => {
-        throw new Error("not JSON");
-      },
-    });
-    await assert.rejects(
-      ServiceClient.getJson("/assets"),
-      (error) => error.message === "The report service answered 500" && error.status === 500
-    );
+    // an answer without a message of the service, such as the error page of the proxy in front of it, in words
+    const words = {
+      400: "The report service could not handle the request",
+      403: "You do not have access to the report service",
+      404: "The report service could not be found",
+      500: "The report service ran into an error",
+      502: "The report service cannot be reached",
+      503: "The report service cannot be reached",
+      504: "The report service did not answer in time",
+    };
+    for (const [status, message] of Object.entries(words).map(([code, text]) => [Number(code), text])) {
+      ServiceClient.fetch = async () => ({
+        ok: false,
+        status,
+        json: async () => {
+          throw new Error("not JSON");
+        },
+      });
+      await assert.rejects(
+        ServiceClient.getJson("/assets"),
+        (error) => error.message === message && error.status === status,
+        String(status)
+      );
+    }
 
     ServiceClient.fetch = async () => {
       throw new TypeError("Failed to fetch");

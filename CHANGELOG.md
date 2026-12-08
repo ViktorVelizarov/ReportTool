@@ -24,6 +24,9 @@ its lines under "Unreleased"; a release turns that into the section of its versi
   in its settings; only then does it have its own Timeframe (the last hour, day, week, month or year). A KPI in a saved
   report follows the report too, unless it was saved with that switch off.
 - The hint of the switch "Add insights beyond the widgets" is one short sentence instead of a list of statistics.
+- An error that the report service did not put in words itself, such as the error page of the proxy in front of it,
+  says what went wrong instead of giving the status code. When the page cannot start, it also says who to ask if this
+  keeps happening.
 - The README of the repository describes the whole project: its features, a container diagram (`docs/`), the setup,
   development, the settings, the API and the folders.
 

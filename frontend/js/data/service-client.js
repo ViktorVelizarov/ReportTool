@@ -96,10 +96,22 @@ async function call(address, init, tokenSeconds) {
   return response;
 }
 
+/**
+ * What went wrong, in words, for an answer that has no message of the service, such as the error page of the proxy in
+ * front of it: a proxy that cannot reach the service, or that waited too long for it, says so as the page does.
+ */
+function failureOf(status) {
+  if (status === 401 || status === 403) return "You do not have access to the report service";
+  if (status === 404) return "The report service could not be found";
+  if (status === 502 || status === 503) return "The report service cannot be reached";
+  if (status === 504) return "The report service did not answer in time";
+  return status >= 500 ? "The report service ran into an error" : "The report service could not handle the request";
+}
+
 /** The error for an answer that is not a success: it has the message of the service, and the status. */
 async function refusal(response) {
   const body = await response.json().catch(() => undefined);
-  const error = new Error(body?.error ?? `The report service answered ${response.status}`);
+  const error = new Error(body?.error ?? failureOf(response.status));
   error.status = response.status;
   return error;
 }
