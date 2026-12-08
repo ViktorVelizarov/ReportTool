@@ -78,6 +78,9 @@ The widget types are line chart, bar chart, KPI, gauge, table and image. The dif
   that a small widget showed little more than its legend.
 - The line chart has no predicted data points: the report service has no forecasts of attributes.
 - There is no map widget, which Insights has.
+- A widget can also be added without dragging, so that a report can be built with the keyboard too: a click on its
+  card in the sidebar, or Enter or Space while the card has the focus, puts it at the first free place, as GridStack
+  finds one. In Insights a widget can only be dragged.
 - The KPI has no period menu (the "Day" button) and not the setting "Allow time range selection". Its number is the
   current value, as in Insights, also when the time frame is over, as last month is.
 - A long widget title wraps onto more lines, where Insights cuts it off with "...", as a report is printed.

@@ -293,6 +293,7 @@ export const EN = {
   "report.followReport": "Use the report time frame",
   "report.followReportHint": "The widget shows the time frame of the report.",
   "report.dropWidgetsHere": "Drag a widget from the sidebar onto the report",
+  "report.addWidget": "Add {{name}}",
   "report.noDataPoints": "No data points in this time frame",
   "report.scheduleTitle": "Report schedule",
   "report.notScheduled": "Not scheduled",

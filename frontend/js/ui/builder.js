@@ -1,12 +1,13 @@
 /**
  * Puts the dashboard builder of builder/ on the page: the grid with the widgets of the report and the sidebar with the
- * widget types to drag onto it and the settings. The report in the store is the only truth. The builder elements get
- * copies of its template, and what the user does in them comes back as events that change the store.
+ * widget types to drag onto it or to click, and the settings. The report in the store is the only truth. The builder
+ * elements get copies of its template, and what the user does in them comes back as events that change the store.
  */
 
 import { html } from "lit";
 import { getConfirmDialogContent, showConfirmDialog } from "../../vendor/or-vaadin.js";
 import { DashboardKeyEmitter } from "../builder/or-dashboard-keyhandler.js";
+import { WidgetService } from "../builder/service/widget-service.js";
 import { ReportContext } from "../data/report-context.js";
 import { objectsEqual } from "../data/util.js";
 import { resolvePeriod } from "../model/periods.js";
@@ -67,6 +68,11 @@ export function mountBuilder({ store, preview, sidebar, toolsFor, onSave }) {
     );
   }
 
+  // A widget type that is chosen without dragging (a click, or Enter or Space on its card) goes to the first free place
+  sidebar.addEventListener("add-widget", async (event) => {
+    const widget = await WidgetService.placeNew(event.detail, 0, 0);
+    store.update((state) => addWidget(state, WidgetService.atFirstFreePlace(widget, state.template)));
+  });
   sidebar.addEventListener("deselect", () => store.update((state) => selectWidget(state, undefined)));
   sidebar.addEventListener("delete-widget", (event) => askToDelete(event.detail));
   sidebar.addEventListener("widget-update", (event) => store.update((state) => updateWidget(state, event.detail)));

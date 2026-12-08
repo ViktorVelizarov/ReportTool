@@ -8,6 +8,9 @@
 import { generateUniqueUUID, mergeObjects, objectsEqual } from "../../data/util.js";
 import { widgetTypes } from "./widget-registry.js";
 
+/** Whether two places on the grid ({ x, y, w, h } in cells) share a cell. */
+const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
 export class WidgetService {
   static getManifest(widgetTypeId) {
     const manifest = widgetTypes.get(widgetTypeId);
@@ -41,6 +44,23 @@ export class WidgetService {
       widgetConfig: manifest.getDefaultConfig(),
       widgetTypeId,
     };
+  }
+
+  /**
+   * The widget at the first free place on the grid of a template, for a widget that is added without dragging: the
+   * first place, row by row from the top left, where it covers no other widget, as GridStack finds a place for a widget
+   * that has none (findEmptyPosition). A widget that is wider than the grid gets the width of the grid.
+   */
+  static atFirstFreePlace(widget, { widgets, columns: given }) {
+    const columns = given || 12; // the number of GridStack when it is given none
+    const w = Math.min(widget.gridItem.w, columns);
+    const { h } = widget.gridItem;
+    for (let cell = 0; ; cell++) {
+      const place = { x: cell % columns, y: Math.floor(cell / columns), w, h };
+      if (place.x + w <= columns && !widgets.some(({ gridItem }) => overlap(gridItem, place))) {
+        return { ...widget, gridItem: { ...widget.gridItem, ...place } };
+      }
+    }
   }
 
   /**

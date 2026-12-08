@@ -9,6 +9,8 @@ its lines under "Unreleased"; a release turns that into the section of its versi
 
 ### Added
 
+- A widget can be added without dragging, so that a report can be built with the keyboard too: a click on its card in
+  the Widgets tab, or Enter or Space while the card has the focus, puts it at the first free place of the report.
 - An installation guide (`docker/README.md`) for adding a released version to an OpenRemote stack: the service user,
   the settings, the compose service, the route in the proxy, how to check it, and how to upgrade and go back.
 

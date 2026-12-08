@@ -152,6 +152,22 @@ test("a line chart saved without a number of points gets it, so that it is drawn
   assert.equal(WidgetService.correctToConfigSpec(manifest, corrected), corrected); // nothing is left to correct
 });
 
+test("a widget that is added without dragging goes to the first free place, as GridStack finds one", () => {
+  const box = (x, y, w, h) => ({ gridItem: { x, y, w, h } });
+  const place = (widgets, [w, h], columns = 12) => {
+    const added = { id: "new", gridItem: { x: 0, y: 0, w, h } };
+    const { x, y, w: width } = WidgetService.atFirstFreePlace(added, { widgets, columns }).gridItem;
+    return [x, y, width];
+  };
+
+  assert.deepEqual(place([], [3, 2]), [0, 0, 3], "the top left of an empty report");
+  assert.deepEqual(place([box(0, 0, 6, 4)], [3, 2]), [6, 0, 3], "beside a widget");
+  assert.deepEqual(place([box(0, 0, 6, 4), box(6, 0, 6, 4)], [3, 2]), [0, 4, 3], "below a full row");
+  assert.deepEqual(place([box(0, 0, 4, 2), box(8, 0, 4, 2)], [3, 2]), [4, 0, 3], "into a gap that it fits");
+  assert.deepEqual(place([box(0, 0, 4, 2), box(8, 0, 4, 2)], [6, 4]), [0, 2, 6], "not into a gap too narrow");
+  assert.deepEqual(place([box(0, 0, 4, 2)], [6, 4], 4), [0, 2, 4], "as wide as the grid at most");
+});
+
 test("every widget type has a name, an icon, sizes that fit and a fresh default config", () => {
   for (const [type, spec] of Object.entries(WIDGET_SPECS)) {
     assert.ok(spec.displayName && spec.displayIcon, type);

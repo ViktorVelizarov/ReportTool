@@ -3,11 +3,16 @@
  * types that can be dragged onto the dashboard. Original: Copyright 2026, OpenRemote Inc., AGPL-3.0-or-later
  * (https://github.com/openremote/openremote).
  *
+ * Added: a widget can also be added without dragging, so that the keyboard can build a report too: a click on its card,
+ * or Enter or Space while the card has the focus, sends "add-widget" (detail: the widget type), and the builder puts
+ * the widget at the first free place. The cards look the same, with the focus ring of the page.
+ *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { css, html, repeat, unsafeCSS, when } from "lit";
+import { css, html, nothing, repeat, unsafeCSS, when } from "lit";
 import gridcss from "../../vendor/gridstack-css.js";
+import { i18next } from "../kit/i18n.js";
 import { OrElement } from "../kit/or-element.js";
 import "../kit/or-icon.js";
 import { widgetTypes } from "./service/widget-registry.js";
@@ -49,7 +54,20 @@ const browserStyling = css`
   .itemText {
     margin-top: 10px;
   }
+
+  /* The ring of the page (css/app.css) around the card that has the focus of the keyboard */
+  .grid-stack-item:focus-visible {
+    outline: none;
+  }
+
+  .grid-stack-item:focus-visible > .sidebarItem {
+    outline: 2px solid var(--or-color-primary);
+    outline-offset: 2px;
+  }
 `;
+
+/** The widget type of the card that an event happened on, or undefined when it was not on a card. */
+const cardType = (event) => event.target.closest?.('.grid-stack-item[role="button"]')?.getAttribute("gs-id");
 
 /**
  * Lists the widget types as cards in a grid of its own. A card can be dragged onto the dashboard's grid, which accepts
@@ -77,6 +95,7 @@ export class OrDashboardBrowser extends OrElement {
     this.backgroundGrid = undefined;
     this.items = new Map(widgetTypes);
     this.sidebarHeight = this.getSidebarHeight(this.columns);
+    this.dragged = false; // whether the card that was pressed last has been dragged since
   }
 
   updated(changedProps) {
@@ -111,6 +130,11 @@ export class OrDashboardBrowser extends OrElement {
       this.renderRoot.querySelector("#sidebarElement")
     );
 
+    // A card that is let go of after a drag is clicked too: that click adds nothing
+    this.sidebarGrid.on("dragstart", () => {
+      this.dragged = true;
+    });
+
     // If an item gets dropped on the main grid, the dragged item needs to be reset to the sidebar.
     // This is done by removing the Widget type from the list, waiting for a Lit lifecycle, and adding it back again.
     // Unfortunately, this is required due to HTML elements having to be rendered before it can "initialize the grid")
@@ -144,7 +168,16 @@ export class OrDashboardBrowser extends OrElement {
   render() {
     return html`
       <div id="sidebar">
-        <div id="sidebarElement" class="grid-stack" style="width: 100%; z-index: 3;">
+        <div
+          id="sidebarElement"
+          class="grid-stack"
+          style="width: 100%; z-index: 3;"
+          @pointerdown=${() => {
+            this.dragged = false;
+          }}
+          @click=${(event) => !this.dragged && this.addWidget(cardType(event))}
+          @keydown=${(event) => this.onCardKey(event)}
+        >
           ${repeat(
             this.items,
             ([type]) => type,
@@ -152,11 +185,11 @@ export class OrDashboardBrowser extends OrElement {
           )}
           ${when(this.items.size % 2 !== 0, () => this.getEmptyItemTemplate())}
         </div>
-        <div id="sidebarBgElement" class="grid-stack" style="width: 100%; z-index: 2">
+        <div id="sidebarBgElement" class="grid-stack" style="width: 100%; z-index: 2" aria-hidden="true">
           ${repeat(
             this.items,
             ([type]) => type,
-            ([type, manifest]) => this.getSidebarItemTemplate(`bg-${type}`, type, manifest)
+            ([type, manifest]) => this.getSidebarItemTemplate(`bg-${type}`, type, manifest, true)
           )}
           ${when(this.items.size % 2 !== 0, () => this.getEmptyItemTemplate())}
         </div>
@@ -164,15 +197,40 @@ export class OrDashboardBrowser extends OrElement {
     `;
   }
 
-  getSidebarItemTemplate(id, type, manifest) {
+  /**
+   * The card of a widget type. A card of the grid in front is a button too; a copy, of the grid behind, only shows.
+   */
+  getSidebarItemTemplate(id, type, manifest, copy = false) {
     return html`
-      <div class="grid-stack-item" id=${id} gs-id=${type} gs-w=${this.size} gs-h=${this.size} gs-locked="true">
+      <div
+        class="grid-stack-item"
+        id=${id}
+        gs-id=${type}
+        gs-w=${this.size}
+        gs-h=${this.size}
+        gs-locked="true"
+        role=${copy ? nothing : "button"}
+        tabindex=${copy ? nothing : "0"}
+        aria-label=${copy ? nothing : i18next.t("report.addWidget", { name: manifest.displayName })}
+      >
         <div class="grid-stack-item-content sidebarItem">
           <or-icon icon=${manifest.displayIcon}></or-icon>
           <span class="itemText">${manifest.displayName}</span>
         </div>
       </div>
     `;
+  }
+
+  /** Enter or Space on a card adds its widget, as a click does; holding the key down adds only one. */
+  onCardKey(event) {
+    const type = cardType(event);
+    if (!type || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault(); // Space would scroll the sidebar
+    if (!event.repeat) this.addWidget(type);
+  }
+
+  addWidget(type) {
+    if (type) this.dispatchEvent(new CustomEvent("add-widget", { detail: type }));
   }
 
   getEmptyItemTemplate() {
