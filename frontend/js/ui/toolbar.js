@@ -1,4 +1,7 @@
-/** The bar above the report: its name, editing or previewing, the time frame, saved reports, text and export. */
+/**
+ * The bar above the report: its name, editing or previewing, the time frame, the saved reports and the finished reports
+ * of the one that is open, text and export.
+ */
 
 import { AiService } from "../data/ai-service.js";
 import { ReportContext } from "../data/report-context.js";
@@ -27,7 +30,15 @@ import { downloadPdf } from "./export.js";
 import { icon } from "./icons.js";
 import { openInstructions } from "./instructions.js";
 import { previewWidth } from "./paper.js";
-import { chooseSavedReport, deleteCurrent, saveCurrent, savedReportItems } from "./saved-reports.js";
+import {
+  chooseFinishedReport,
+  chooseSavedReport,
+  deleteCurrent,
+  finishedReportItems,
+  readFinished,
+  saveCurrent,
+  savedReportItems,
+} from "./saved-reports.js";
 import { openSchedule } from "./schedule.js";
 import { showToast } from "./toast.js";
 
@@ -79,7 +90,11 @@ async function generate(store, { instructions, report }) {
 /** Whether the service is making a PDF, which the page asks for one at a time. */
 let makingPdf = false;
 
-/** Exports the report as a PDF; changed() is called when the service starts and when it stops making it. */
+/**
+ * Exports the report as a PDF; changed() is called when the service starts and when it stops making it. The PDF of a
+ * saved report is kept with it as one of its finished reports, also when the report has changes that are not saved.
+ * That of a report that is not saved, or of a user who may only look at the reports, is only downloaded.
+ */
 async function exportPdf(store, changed) {
   const drafts = countDrafts(store.get().ai);
   if (drafts > 0) {
@@ -95,15 +110,21 @@ async function exportPdf(store, changed) {
     else if (choice !== "reject") return;
   }
   const state = store.get();
+  const keepWith = state.readOnly ? undefined : state.reportId;
   makingPdf = true;
   changed();
   try {
-    await downloadPdf(
+    const made = await downloadPdf(
       exportFileName(state.name, state.asOf, "pdf"),
       pdfRequest(state, ReportContext.realm, previewWidth()),
-      ` with ${plural(state.template.widgets.length, "widget")} and ` +
-        `${plural(countApproved(state.ai), "approved text block")}`
+      {
+        detail:
+          ` with ${plural(state.template.widgets.length, "widget")} and ` +
+          `${plural(countApproved(state.ai), "approved text block")}`,
+        keepWith,
+      }
     );
+    if (made && keepWith) await readFinished(store, keepWith);
   } finally {
     makingPdf = false;
     changed();
@@ -144,6 +165,10 @@ export function mountToolbar(root, store, moment) {
     label: "Saved reports",
     placeholder: "View list",
   });
+  // The PDFs that were made of the saved report that is open, to download again; with the explanation as the title of
+  // a span around it, as a disabled select does not show a title itself
+  const finishedSelect = h("or-vaadin-select", { class: "toolbar-select", label: "Finished reports" });
+  const finishedTip = h("span", { class: "tip" }, finishedSelect);
   // Save and Delete are only an icon, as the manager's own buttons for saving and deleting are, so that the bar fits in
   // one row: what they do is their label for a screen reader, and their title
   const { button: saveButton, tip: saveTip } = libraryButton({
@@ -174,7 +199,7 @@ export function mountToolbar(root, store, moment) {
   replaceChildren(
     root,
     name,
-    h("div", { class: "toolbar-view" }, writer && modeButton, periodSelect, savedSelect),
+    h("div", { class: "toolbar-view" }, writer && modeButton, periodSelect, savedSelect, finishedTip),
     h(
       "div",
       { class: "toolbar-actions" },
@@ -194,9 +219,31 @@ export function mountToolbar(root, store, moment) {
     showSaved(store.get());
   });
 
+  // The select of the finished reports downloads the one that is chosen, and then shows its placeholder again
+  finishedSelect.addEventListener("change", async () => {
+    const chosen = finishedSelect.value;
+    finishedSelect.value = "";
+    await chooseFinishedReport(store, chosen);
+  });
+
   // The lists are made again only when what they show changes, not at every letter typed in the name
   const savedKey = (state) => `${state.saved?.map((report) => `${report.id}:${report.name}`)}#${state.reportId}`;
   const drawSaved = onChange(savedKey, showSaved);
+  const finishedKey = (state) => `${state.reportId}#${state.finished?.map((report) => report.id) ?? "unknown"}`;
+  const drawFinished = onChange(finishedKey, ({ reportId, finished }) => {
+    const none = !reportId || finished?.length === 0;
+    finishedSelect.items = none ? [] : finishedReportItems(finished);
+    finishedSelect.value = "";
+    finishedSelect.disabled = none;
+    finishedSelect.placeholder = none ? "None yet" : "View list";
+    finishedTip.title = !reportId
+      ? "Only a saved report has finished reports"
+      : none
+        ? writer
+          ? "Every PDF that you export of this report is kept here"
+          : "No PDF of this report was kept yet"
+        : "Download a PDF that was made of this report";
+  });
   // Export PDF waits while the service makes a PDF: the page asks for one at a time
   const exportKey = (state) => `${state.template.widgets.length === 0}|${makingPdf}`;
   const drawExport = onChange(exportKey, (state) => {
@@ -252,6 +299,7 @@ export function mountToolbar(root, store, moment) {
     if (name.value !== state.name) name.value = state.name;
     if (periodSelect.value !== state.periodId) periodSelect.value = state.periodId;
     drawSaved(state);
+    drawFinished(state);
     drawExport(state);
     drawMode(state);
     drawButtons(state);

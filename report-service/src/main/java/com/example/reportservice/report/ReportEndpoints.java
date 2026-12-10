@@ -2,9 +2,12 @@ package com.example.reportservice.report;
 
 import com.example.reportservice.auth.Access;
 import com.example.reportservice.auth.User;
+import com.example.reportservice.export.PdfEndpoints;
+import com.example.reportservice.export.PdfRenderer;
 import com.example.reportservice.openremote.ManagerApi;
 import com.example.reportservice.report.ReportData.AttributeRef;
 import com.example.reportservice.web.ApiException;
+import com.example.reportservice.web.Binary;
 import com.example.reportservice.web.NoContent;
 import com.example.reportservice.web.Request;
 import com.example.reportservice.web.Router;
@@ -14,16 +17,22 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
  * The endpoints of the saved reports: {@code GET /reports} and {@code GET /reports/{id}} for users
  * with the role {@code read:services}, and {@code POST /reports}, {@code PUT /reports/{id}} and
- * {@code DELETE /reports/{id}} for users with the role {@code write:services}. They work on the
- * reports of the realm of the {@code realm} query parameter, or of the realm of the user if there
- * is none, and keep them in a {@link ReportStore}.
+ * {@code DELETE /reports/{id}} for users with the role {@code write:services}. And of their
+ * finished reports, the PDFs that were made of them and are kept with them: {@code GET
+ * /reports/{id}/finished} and {@code GET /reports/{id}/finished/{finishedId}} for users with the
+ * role {@code read:services}, and {@code POST /reports/{id}/finished} for users with the role
+ * {@code write:services}. They work on the reports of the realm of the {@code realm} query
+ * parameter, or of the realm of the user if there is none, and keep them in a {@link ReportStore}
+ * and a {@link FinishedReportStore}.
  *
  * <p>The saved reports of a realm are shared by everyone who may use the realm, but a report is
  * only there for a user who may read all the data that it shows ({@link ReportData}): the others do
@@ -31,22 +40,34 @@ import java.util.function.Predicate;
  * only when they may read all its data (403 otherwise). A super user may read every asset there is,
  * so every report is there for them, also one with an asset that was deleted, which they can then
  * mend or delete.
+ *
+ * <p>A finished report shows what its maker could read to everyone who opens it, so it is there for
+ * a user who sees its saved report only when they may read all the data in it as well ({@link
+ * ReportData#shownInPdf}); a super user sees them all.
  */
 public final class ReportEndpoints {
 
   private final ReportStore store;
+  private final FinishedReportStore finished;
+  private final Clock clock;
   private final Function<User, ManagerApi> managerAs;
+  private final PdfRenderer renderer;
 
   /**
    * @param folder where the reports are kept; it is made if it is not there
-   * @param clock the time that a report is saved at
+   * @param clock the time that a report is saved at, and that a PDF is made at
    * @param managerAs the manager's API as the user, which gives what data the user may read
+   * @param renderer what makes the PDFs that are kept
    * @throws IOException if the folder cannot be made
    */
-  public ReportEndpoints(Path folder, Clock clock, Function<User, ManagerApi> managerAs)
+  public ReportEndpoints(
+      Path folder, Clock clock, Function<User, ManagerApi> managerAs, PdfRenderer renderer)
       throws IOException {
     this.store = new ReportStore(folder, clock);
+    this.finished = new FinishedReportStore(folder);
+    this.clock = clock;
     this.managerAs = managerAs;
+    this.renderer = renderer;
   }
 
   public void register(Router router) {
@@ -55,6 +76,9 @@ public final class ReportEndpoints {
     router.get("/reports/{id}", Access.READ, this::open);
     router.put("/reports/{id}", Access.WRITE, this::replace);
     router.delete("/reports/{id}", Access.WRITE, this::remove);
+    router.get("/reports/{id}/finished", Access.READ, this::listFinished);
+    router.post("/reports/{id}/finished", Access.WRITE, this::finish);
+    router.get("/reports/{id}/finished/{finishedId}", Access.READ, this::openFinished);
   }
 
   /**
@@ -97,11 +121,81 @@ public final class ReportEndpoints {
 
   /**
    * {@code DELETE /reports/{id}?realm=}: removes the saved report with the ID, whose name is then
-   * free again. The answer has no body; an ID that the realm does not have is a 404.
+   * free again, and then its finished reports. The answer has no body; an ID that the realm does
+   * not have is a 404.
    */
   private Object remove(Request request) throws IOException, InterruptedException {
-    store.delete(request.realm(), shownReport(request).id());
+    String realm = request.realm();
+    String id = shownReport(request).id();
+    store.delete(realm, id);
+    finished.deleteAll(realm, id);
     return new NoContent();
+  }
+
+  /**
+   * {@code GET /reports/{id}/finished?realm=}: the finished reports of the saved report that are
+   * there for the user, newest first, each as {@code {id, name, periodId, asOf, createdAt,
+   * createdBy}}.
+   */
+  private Object listFinished(Request request) throws IOException, InterruptedException {
+    List<FinishedReport> reports = finished.list(request.realm(), shownReport(request).id());
+    return reports.stream()
+        .filter(finishedShownTo(request, reports))
+        .map(FinishedReport::summary)
+        .toList();
+  }
+
+  /**
+   * {@code POST /reports/{id}/finished?realm=}: makes the PDF of the report in the body, as {@code
+   * POST /export/pdf} does, and keeps it as a finished report of the saved report with the ID. The
+   * body is the report as it is on the page, also when it has changes that are not saved, and the
+   * answer is its PDF. A user may only keep a PDF whose data they may all read (403 otherwise).
+   */
+  private Object finish(Request request) throws IOException, InterruptedException {
+    String realm = request.realm();
+    String reportId = shownReport(request).id();
+    JsonNode body = request.jsonBody();
+    PdfRequest report = PdfRequest.of(body);
+    int width = PdfEndpoints.widthOf(body.get("width"));
+    requireReadable(request, report.template());
+    User user = request.user();
+    Map<String, Set<String>> shows =
+        ReportData.shownInPdf(managerAs.apply(user), realm, report.template());
+
+    byte[] pdf = renderer.render(realm, width, body, user.token());
+    finished.keep(
+        realm,
+        reportId,
+        new FinishedReport(
+            UUID.randomUUID().toString(),
+            report.name(),
+            report.periodId(),
+            report.asOf(),
+            clock.millis(),
+            user.name(),
+            shows),
+        pdf);
+    // a saved report that was removed while its PDF was made takes the PDF with it
+    if (store.find(realm, reportId).isEmpty()) {
+      finished.deleteAll(realm, reportId);
+      throw new ApiException(404, "report not found");
+    }
+    return new Binary("application/pdf", pdf);
+  }
+
+  /**
+   * {@code GET /reports/{id}/finished/{finishedId}?realm=}: the PDF of the finished report. One
+   * that the saved report does not have, or that is not there for the user, is a 404.
+   */
+  private Object openFinished(Request request) throws IOException, InterruptedException {
+    String realm = request.realm();
+    String reportId = shownReport(request).id();
+    String id = request.path("finishedId", ReportStore.ID, "finished report id");
+    FinishedReport report = finished.find(realm, reportId, id).orElse(null);
+    if (report == null || !finishedShownTo(request, List.of(report)).test(report)) {
+      throw new ApiException(404, "finished report not found");
+    }
+    return new Binary("application/pdf", finished.pdf(realm, reportId, id));
   }
 
   /**
@@ -132,6 +226,24 @@ public final class ReportEndpoints {
     reports.forEach(report -> shown.addAll(ReportData.shownBy(report.template())));
     Set<AttributeRef> readable = ReportData.readable(managerAs.apply(user), request.realm(), shown);
     return report -> readable.containsAll(ReportData.shownBy(report.template()));
+  }
+
+  /**
+   * Which of the finished reports are there for the user who asks: all of them for a super user,
+   * else those whose data they may all read.
+   */
+  private Predicate<FinishedReport> finishedShownTo(Request request, List<FinishedReport> reports)
+      throws IOException, InterruptedException {
+    User user = request.user();
+    if (user.superUser()) {
+      return report -> true;
+    }
+    Predicate<Map<String, Set<String>>> readsAll =
+        ReportData.readsAll(
+            managerAs.apply(user),
+            request.realm(),
+            reports.stream().map(FinishedReport::shows).toList());
+    return report -> readsAll.test(report.shows());
   }
 
   /**

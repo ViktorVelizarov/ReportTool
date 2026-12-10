@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { pdfRequest, stateOfPdfRequest } from "../js/model/exports.js";
+import { describeFinished, pdfRequest, stateOfPdfRequest } from "../js/model/exports.js";
 import {
   approveBlock,
   countApproved,
@@ -14,6 +14,8 @@ import {
   startGenerating,
 } from "../js/state.js";
 import { REPORT } from "./helpers/report.js";
+
+process.env.TZ = "UTC";
 
 const NOW = Date.parse("2026-10-04T15:30:00Z");
 
@@ -108,4 +110,27 @@ test("the page that is printed loads the same scripts and styles as the page of 
   assert.equal(importMap(read("render.html")), importMap(read("index.html")));
   assert.match(read("index.html"), /<script type="module" src="js\/main\.js">/);
   assert.match(read("render.html"), /<script type="module" src="js\/render\.js">/);
+});
+
+test("a finished report is listed by the days that it is about, and when and by whom its PDF was made", () => {
+  const finished = {
+    id: "finished-1",
+    name: "Irrigation report",
+    periodId: "lastMonth",
+    asOf: Date.parse("2026-12-10T12:00:00Z"),
+    createdAt: Date.parse("2026-12-01T09:05:00Z"),
+    createdBy: "admin",
+  };
+
+  assert.equal(describeFinished(finished), "1 Nov – 30 Nov 2026 · Tue 1 Dec, 09:05 by admin");
+  assert.equal(
+    describeFinished({ ...finished, periodId: "last7" }),
+    "3 Dec – 10 Dec 2026 · Tue 1 Dec, 09:05 by admin",
+    "the days before the moment that it was made for"
+  );
+  assert.equal(
+    describeFinished({ ...finished, periodId: "nextYear" }),
+    "10 Dec 2026 · Tue 1 Dec, 09:05 by admin",
+    "a time frame that the page does not know: the day that it was made for"
+  );
 });

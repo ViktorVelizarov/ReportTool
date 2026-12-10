@@ -49,7 +49,7 @@ record ReportDraft(
     return name;
   }
 
-  private static String periodId(JsonNode node) {
+  static String periodId(JsonNode node) {
     if (node == null
         || !node.isTextual()
         || node.asText().isBlank()
@@ -60,7 +60,7 @@ record ReportDraft(
   }
 
   /** A template has a list of widgets, which may be empty. */
-  private static JsonNode template(JsonNode node) {
+  static JsonNode template(JsonNode node) {
     if (node == null || !node.isObject() || !node.path("widgets").isArray()) {
       throw new ApiException(400, "invalid template");
     }

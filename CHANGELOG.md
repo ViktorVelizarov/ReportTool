@@ -13,6 +13,11 @@ its lines under "Unreleased"; a release turns that into the section of its versi
   the Widgets tab, or Enter or Space while the card has the focus, puts it at the first free place of the report.
 - An installation guide (`docker/README.md`) for adding a released version to an OpenRemote stack: the service user,
   the settings, the compose service, the route in the proxy, how to check it, and how to upgrade and go back.
+- Finished reports: the PDF of a saved report is kept with it each time that someone who may change reports exports
+  it, and the Finished reports menu in the toolbar lists those of the open report, newest first, to download again.
+  A finished report is only there for a user who may read all the data in the PDF, and deleting a saved report deletes
+  its finished reports, which the question says. New endpoints: `GET` and `POST /reports/{id}/finished` and
+  `GET /reports/{id}/finished/{finishedId}`.
 
 ### Changed
 

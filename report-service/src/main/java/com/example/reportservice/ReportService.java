@@ -128,8 +128,9 @@ public final class ReportService {
    * login of the web interface and, for every other path, the web interface, all of them also under
    * {@code basePath} (see {@link BasePath}), which the pages of {@code frameAncestors} may show in
    * a frame. The endpoints let in the requests that {@code logins} lets in. The reports are kept in
-   * {@code reportsDir}. The PDFs are made by Playwright's Chromium when it is installed. {@code ai}
-   * is the model that is set up to write the text of a report, or null when there is none.
+   * {@code reportsDir}, with the PDFs that are kept of them. The PDFs are made by Playwright's
+   * Chromium when it is installed. {@code ai} is the model that is set up to write the text of a
+   * report, or null when there is none.
    */
   static HttpServer startServer(
       int port,
@@ -141,9 +142,6 @@ public final class ReportService {
       Authenticator logins,
       AiSettings ai)
       throws IOException {
-    ReportEndpoints reports =
-        new ReportEndpoints(
-            reportsDir, Clock.systemUTC(), user -> manager.as(user.realm(), user.token()));
     HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
     // the browser opens the web interface at this address, which is why the port is known only now
     String address = "http://127.0.0.1:" + server.getAddress().getPort();
@@ -151,6 +149,15 @@ public final class ReportService {
         ChromiumPdfRenderer.isInstalled()
             ? new ChromiumPdfRenderer(address, insecureTls)
             : PdfEndpoints.UNAVAILABLE;
+    ReportEndpoints reports;
+    try {
+      reports =
+          new ReportEndpoints(
+              reportsDir, Clock.systemUTC(), user -> manager.as(user.realm(), user.token()), pdf);
+    } catch (IOException e) {
+      server.stop(0); // lets the port go again
+      throw e;
+    }
 
     Router router = new Router(new StaticHandler(frameAncestors), logins);
     new AiEndpoints(ai, Clock.systemUTC()).register(router);

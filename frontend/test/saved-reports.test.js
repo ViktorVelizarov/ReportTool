@@ -4,6 +4,7 @@ import { beforeEach, test } from "node:test";
 import { ReportContext } from "../js/data/report-context.js";
 import { SavedReports } from "../js/data/saved-reports.js";
 import { ServiceClient } from "../js/data/service-client.js";
+import { pdfRequest } from "../js/model/exports.js";
 import { resolvePeriod } from "../js/model/periods.js";
 import { newSchedule } from "../js/model/schedule.js";
 import { DAY } from "../js/model/time.js";
@@ -22,7 +23,7 @@ import {
   setTemplate,
 } from "../js/state.js";
 import { REPORT } from "./helpers/report.js";
-import { installFakeService, NOW, REALM } from "./helpers/service.js";
+import { installFakeService, NOW, PDF_TEXT, REALM } from "./helpers/service.js";
 
 process.env.TZ = "UTC";
 
@@ -334,4 +335,44 @@ test("what is not a report that the page can show is refused, so that it cannot 
     serviceGives(json);
     await assert.rejects(SavedReports.open("report-1"), /The saved report is not valid/, JSON.stringify(json));
   }
+});
+
+// --- Finished reports: the PDFs that were made of a saved report ---
+
+test("the PDF of a saved report is kept with it, listed newest first and read again as a file", async () => {
+  const saved = await SavedReports.add(reportOf(withReport()));
+  const request = pdfRequest(withReport(), REALM, 1100);
+  calls.length = 0;
+
+  const pdf = await SavedReports.finish(saved.id, request);
+  await SavedReports.finish(saved.id, { ...request, name: "Irrigation, again" });
+  const finished = await SavedReports.finished(saved.id);
+  const again = await SavedReports.finishedPdf(saved.id, finished[1].id);
+
+  assert.equal(await pdf.text(), PDF_TEXT);
+  assert.deepEqual(
+    finished.map(({ name, periodId, asOf }) => ({ name, periodId, asOf })),
+    [
+      { name: "Irrigation, again", periodId: REPORT.periodId, asOf: NOW },
+      { name: REPORT.name, periodId: REPORT.periodId, asOf: NOW },
+    ]
+  );
+  assert.equal(await again.text(), PDF_TEXT);
+  const path = `/reports/${saved.id}/finished`;
+  assert.deepEqual(calls, [
+    `POST ${path}?realm=manufacturer`,
+    `POST ${path}?realm=manufacturer`,
+    `${path}?realm=manufacturer`,
+    `${path}/${finished[1].id}?realm=manufacturer`,
+  ]);
+});
+
+test("a finished report that the service does not have is an error with the status of the service", async () => {
+  const saved = await SavedReports.add(reportOf(withReport()));
+
+  await assert.rejects(
+    SavedReports.finishedPdf(saved.id, "finished-9"),
+    (error) => error.message === "finished report not found" && error.status === 404
+  );
+  await assert.rejects(SavedReports.finished("report-9"), (error) => error.status === 404);
 });

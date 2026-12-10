@@ -38,11 +38,17 @@ export const ServiceClient = {
   },
 
   /**
-   * The file (a Blob) that the service makes of a report that is posted to it as JSON. The service makes a PDF with
-   * the token of the call, in up to a minute, so the token has to be valid for longer than that.
+   * The file (a Blob) that the service makes of a report that is posted to it as JSON; parameters that are undefined
+   * are left out. The service makes a PDF with the token of the call, in up to a minute, so the token has to be valid
+   * for longer than that.
    */
-  async postForFile(path, body) {
-    return (await call(addressOf(path, {}), jsonRequest("POST", body), FILE_TOKEN_SECONDS)).blob();
+  async postForFile(path, body, params = {}) {
+    return (await call(addressOf(path, params), jsonRequest("POST", body), FILE_TOKEN_SECONDS)).blob();
+  },
+
+  /** The file (a Blob) that the service answers to a GET, such as a PDF that it keeps; as getJson otherwise. */
+  async getFile(path, params = {}) {
+    return (await call(addressOf(path, params))).blob();
   },
 };
 

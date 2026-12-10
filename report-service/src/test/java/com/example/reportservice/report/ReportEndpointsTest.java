@@ -1,12 +1,15 @@
 package com.example.reportservice.report;
 
 import static com.example.reportservice.support.TestServer.json;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.reportservice.auth.User;
+import com.example.reportservice.export.PdfEndpoints;
+import com.example.reportservice.export.PdfRenderer;
 import com.example.reportservice.json.Json;
 import com.example.reportservice.openremote.ManagerApi;
 import com.example.reportservice.support.Logins;
@@ -15,7 +18,10 @@ import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -36,6 +42,16 @@ import org.junit.jupiter.api.io.TempDir;
 class ReportEndpointsTest {
 
   private static final long SAVED_AT = 1_700_000_000_000L;
+
+  private static final Clock CLOCK = Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC);
+
+  /** The moment that a report is made for in a request for its PDF. */
+  private static final long AS_OF = 1_699_990_000_000L;
+
+  /** The PDF that is made of every report. */
+  private static final byte[] PDF = "%PDF-1.7 a report".getBytes(StandardCharsets.US_ASCII);
+
+  private static final String NO_DATA = "{\"widgets\":[{\"id\":\"w1\"}]}";
 
   /**
    * "Zurich - water report" with an umlaut, a dash and Japanese characters; the sources of the
@@ -58,22 +74,36 @@ class ReportEndpointsTest {
    */
   private final Map<String, Map<String, List<String>>> readableBy = new ConcurrentHashMap<>();
 
+  /** The type of each asset, for a query of the assets of a type. */
+  private final Map<String, String> typeOf = new ConcurrentHashMap<>();
+
   /** The users that the manager was asked for, one for each query. */
   private final List<String> askedFor = new CopyOnWriteArrayList<>();
 
+  /** What the PDFs were made of, one line each: the realm, the width, the token and the name. */
+  private final List<String> rendered = new CopyOnWriteArrayList<>();
+
   /**
    * The manager's API as the user: the assets of a query that the user may read, with those
-   * attributes.
+   * attributes. A query names the assets by ID, or by their type.
    */
   private ManagerApi managerAs(User user) {
     return (method, path, query) -> {
       askedFor.add(user.name());
       Map<String, List<String>> readable = readableBy.getOrDefault(user.name(), Map.of());
+      List<String> asked = new ArrayList<>();
+      query.path("ids").forEach(id -> asked.add(id.asText()));
+      for (JsonNode type : query.path("types")) {
+        readable.keySet().stream()
+            .filter(id -> type.asText().equals(typeOf.get(id)))
+            .sorted()
+            .forEach(asked::add);
+      }
       ArrayNode assets = Json.object().arrayNode();
-      for (JsonNode id : query.path("ids")) {
-        List<String> names = readable.get(id.asText());
+      for (String id : asked) {
+        List<String> names = readable.get(id);
         if (names != null) {
-          ObjectNode attributes = assets.addObject().put("id", id.asText()).putObject("attributes");
+          ObjectNode attributes = assets.addObject().put("id", id).putObject("attributes");
           query
               .path("select")
               .path("attributes")
@@ -87,12 +117,16 @@ class ReportEndpointsTest {
     };
   }
 
+  /** Makes the same PDF of every report, and notes what it was made of. */
+  private byte[] render(String realm, int width, JsonNode report, String token) {
+    rendered.add(realm + " " + width + " " + token + " " + report.path("name").asText());
+    return PDF;
+  }
+
   @BeforeEach
   void setUp() throws Exception {
     Router router = new Router(Logins.as(Logins.ADMIN));
-    new ReportEndpoints(
-            folder, Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC), this::managerAs)
-        .register(router);
+    new ReportEndpoints(folder, CLOCK, this::managerAs, this::render).register(router);
     server = new TestServer(router::register);
   }
 
@@ -201,11 +235,10 @@ class ReportEndpointsTest {
           throws Exception {
     String weekly = save("/reports?realm=smartcity", REPORT);
     String other = save("/reports?realm=manufacturer", report("Monthly"));
-    Clock clock = Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC);
     Router readerRouter = new Router(Logins.as(Logins.CITY_READER));
     Router writerRouter = new Router(Logins.as(Logins.CITY_WRITER));
-    new ReportEndpoints(folder, clock, this::managerAs).register(readerRouter);
-    new ReportEndpoints(folder, clock, this::managerAs).register(writerRouter);
+    new ReportEndpoints(folder, CLOCK, this::managerAs, this::render).register(readerRouter);
+    new ReportEndpoints(folder, CLOCK, this::managerAs, this::render).register(writerRouter);
 
     try (TestServer reader = new TestServer(readerRouter::register);
         TestServer writer = new TestServer(writerRouter::register)) {
@@ -261,11 +294,10 @@ class ReportEndpointsTest {
     save("/reports?realm=smartcity", report("Notes"));
     readableBy.put("reader", Map.of(lab, List.of("temperature"), hall, List.of("co2")));
     readableBy.put("writer", Map.of(lab, List.of("temperature")));
-    Clock clock = Clock.fixed(Instant.ofEpochMilli(SAVED_AT), ZoneOffset.UTC);
     Router readerRouter = new Router(Logins.as(Logins.CITY_READER));
     Router writerRouter = new Router(Logins.as(Logins.CITY_WRITER));
-    new ReportEndpoints(folder, clock, this::managerAs).register(readerRouter);
-    new ReportEndpoints(folder, clock, this::managerAs).register(writerRouter);
+    new ReportEndpoints(folder, CLOCK, this::managerAs, this::render).register(readerRouter);
+    new ReportEndpoints(folder, CLOCK, this::managerAs, this::render).register(writerRouter);
 
     try (TestServer reader = new TestServer(readerRouter::register);
         TestServer writer = new TestServer(writerRouter::register)) {
@@ -501,5 +533,236 @@ class ReportEndpointsTest {
     assertEquals(500, response.statusCode());
     assertEquals("internal error", json(response).get("error").asText());
     assertFalse(response.body().contains(folder.toString()));
+  }
+
+  /** The request for the PDF of a report with the template, as the web interface sends it. */
+  private static String pdfOf(String name, String template) {
+    return """
+        {"width":1100,"name":"%s","periodId":"last30","asOf":%d,"template":%s,
+         "text":{"w1":"The tanks were low on Tuesday."}}"""
+        .formatted(name, AS_OF, template);
+  }
+
+  /** Keeps a PDF of the saved report as the user of the server, and gives its ID. */
+  private static String finish(TestServer as, String reportId, String realm) throws Exception {
+    String path = "/reports/" + reportId + "/finished?realm=" + realm;
+    HttpResponse<byte[]> made = as.postForBytes(path, pdfOf("Weekly", NO_DATA));
+    assertEquals(200, made.statusCode(), new String(made.body(), StandardCharsets.UTF_8));
+    return json(as.get(path)).get(0).get("id").asText();
+  }
+
+  @Test
+  void keepsThePdfOfASavedReportWithItAndGivesItBack() throws Exception {
+    String id = save("/reports?realm=manufacturer", REPORT);
+    String path = "/reports/" + id + "/finished?realm=manufacturer";
+
+    HttpResponse<byte[]> made = server.postForBytes(path, pdfOf("Weekly", NO_DATA));
+
+    assertEquals(200, made.statusCode());
+    assertEquals("application/pdf", made.headers().firstValue("Content-Type").orElse(null));
+    assertArrayEquals(PDF, made.body());
+    assertEquals(List.of("manufacturer 1100 admin-token Weekly"), rendered);
+    JsonNode list = json(server.get(path));
+    assertEquals(1, list.size());
+    JsonNode finished = list.get(0);
+    assertEquals("Weekly", finished.get("name").asText());
+    assertEquals("last30", finished.get("periodId").asText());
+    assertEquals(AS_OF, finished.get("asOf").asLong());
+    assertEquals(SAVED_AT, finished.get("createdAt").asLong());
+    assertEquals("admin", finished.get("createdBy").asText());
+    assertEquals(6, finished.size(), "and its ID, but not the data or the text in it");
+
+    String finishedId = finished.get("id").asText();
+    HttpResponse<byte[]> opened =
+        server.getForBytes("/reports/" + id + "/finished/" + finishedId + "?realm=manufacturer");
+    assertEquals(200, opened.statusCode());
+    assertEquals("application/pdf", opened.headers().firstValue("Content-Type").orElse(null));
+    assertArrayEquals(PDF, opened.body());
+    Path kept = folder.resolve("manufacturer").resolve(id);
+    assertArrayEquals(PDF, Files.readAllBytes(kept.resolve(finishedId + ".pdf")));
+    assertFalse(
+        Files.readString(kept.resolve(finishedId + ".json")).contains("Tuesday"),
+        "the text of the AI is only in the PDF");
+  }
+
+  @Test
+  void letsAReaderSeeTheFinishedReportsButOnlyAWriterKeepOne() throws Exception {
+    String id = save("/reports?realm=smartcity", REPORT);
+    String finishedId = finish(server, id, "smartcity");
+    Router readerRouter = new Router(Logins.as(Logins.CITY_READER));
+    new ReportEndpoints(folder, CLOCK, this::managerAs, this::render).register(readerRouter);
+
+    try (TestServer reader = new TestServer(readerRouter::register)) {
+      assertEquals(1, json(reader.get("/reports/" + id + "/finished")).size());
+      HttpResponse<byte[]> opened =
+          reader.getForBytes("/reports/" + id + "/finished/" + finishedId);
+      assertEquals(200, opened.statusCode());
+      assertArrayEquals(PDF, opened.body());
+      HttpResponse<String> refused =
+          reader.post("/reports/" + id + "/finished", pdfOf("Weekly", NO_DATA));
+      assertEquals(403, refused.statusCode());
+    }
+    assertEquals(1, rendered.size(), "no PDF was made for the reader");
+  }
+
+  @Test
+  void showsAFinishedReportOnlyToAUserWhoMayReadAllTheDataInIt() throws Exception {
+    String lab = "5gONhfos3F5M9v8JcZSUoF";
+    String hall = "2bMjSx0iy1usC9KKhT24h9";
+    typeOf.put(lab, "RoomAsset");
+    typeOf.put(hall, "RoomAsset");
+    readableBy.put("admin", Map.of(lab, List.of("temperature"), hall, List.of("temperature")));
+    readableBy.put("reader", Map.of(lab, List.of("temperature")));
+    readableBy.put("writer", Map.of(lab, List.of("temperature"), hall, List.of("temperature")));
+    String rooms =
+        """
+        {"widgets":[{"id":"w1","widgetTypeId":"table","widgetConfig":{"assetType":"RoomAsset",
+         "allOfType":true,"attributeNames":["temperature"]}}]}""";
+    String id =
+        save(
+            "/reports?realm=smartcity",
+            "{\"name\":\"Rooms\",\"periodId\":\"last7\",\"template\":" + rooms + "}");
+    String path = "/reports/" + id + "/finished?realm=smartcity";
+    for (int i = 0; i < 2; i++) {
+      assertEquals(200, server.postForBytes(path, pdfOf("Rooms", rooms)).statusCode());
+    }
+    String finishedId = json(server.get(path)).get(0).get("id").asText();
+    assertEquals(
+        Json.read(
+            ("{\"" + hall + "\":[\"temperature\"],\"" + lab + "\":[\"temperature\"]}")
+                .getBytes(StandardCharsets.UTF_8)),
+        Json.read(
+                Files.readAllBytes(
+                    folder.resolve("smartcity").resolve(id).resolve(finishedId + ".json")))
+            .get("shows"),
+        "the table of all the rooms shows both rooms that the admin may read");
+    Router readerRouter = new Router(Logins.as(Logins.CITY_READER));
+    Router writerRouter = new Router(Logins.as(Logins.CITY_WRITER));
+    new ReportEndpoints(folder, CLOCK, this::managerAs, this::render).register(readerRouter);
+    new ReportEndpoints(folder, CLOCK, this::managerAs, this::render).register(writerRouter);
+
+    try (TestServer reader = new TestServer(readerRouter::register);
+        TestServer writer = new TestServer(writerRouter::register)) {
+      assertEquals(
+          200,
+          reader.get("/reports/" + id).statusCode(),
+          "the report reads its data as whoever looks at it, so the reader sees it");
+      askedFor.clear();
+      assertEquals(
+          0,
+          json(reader.get("/reports/" + id + "/finished")).size(),
+          "but not its PDFs, which show the hall to whoever opens them");
+      assertEquals(List.of("reader"), askedFor, "the manager is asked once for all the PDFs");
+      assertEquals(
+          404, reader.getForBytes("/reports/" + id + "/finished/" + finishedId).statusCode());
+
+      assertEquals(2, json(writer.get("/reports/" + id + "/finished")).size());
+      assertEquals(
+          200, writer.getForBytes("/reports/" + id + "/finished/" + finishedId).statusCode());
+      String co2 =
+          """
+          {"widgets":[{"id":"w1","widgetTypeId":"linechart","widgetConfig":{"attributeRefs":[
+           {"id":"%s","name":"co2"}]}}]}"""
+              .formatted(hall);
+      HttpResponse<String> unreadable =
+          writer.post("/reports/" + id + "/finished", pdfOf("Rooms", co2));
+      assertEquals(403, unreadable.statusCode(), "the writer may not read the CO2 of the hall");
+    }
+  }
+
+  @Test
+  void removesTheFinishedReportsOfASavedReportWithIt() throws Exception {
+    String id = save("/reports?realm=manufacturer", REPORT);
+    String other = save("/reports?realm=manufacturer", report("Monthly"));
+    finish(server, id, "manufacturer");
+    finish(server, id, "manufacturer");
+    finish(server, other, "manufacturer");
+
+    assertEquals(204, server.send("DELETE", "/reports/" + id + "?realm=manufacturer").statusCode());
+
+    assertFalse(Files.exists(folder.resolve("manufacturer").resolve(id)));
+    assertEquals(404, server.get("/reports/" + id + "/finished?realm=manufacturer").statusCode());
+    assertEquals(
+        1,
+        json(server.get("/reports/" + other + "/finished?realm=manufacturer")).size(),
+        "those of another report stay");
+  }
+
+  @Test
+  void answersAFinishedReportThatIsNotThereWithNotFoundAndRefusesWhatIsNoReport() throws Exception {
+    String id = save("/reports", REPORT);
+    String unknown = UUID.randomUUID().toString();
+
+    HttpResponse<String> missing = server.get("/reports/" + id + "/finished/" + unknown);
+    assertEquals(404, missing.statusCode());
+    assertEquals("finished report not found", json(missing).get("error").asText());
+    HttpResponse<String> noId = server.get("/reports/" + id + "/finished/not-an-id");
+    assertEquals(400, noId.statusCode());
+    assertEquals("invalid finished report id", json(noId).get("error").asText());
+    HttpResponse<String> noReport = server.get("/reports/" + unknown + "/finished");
+    assertEquals(404, noReport.statusCode());
+    assertEquals("report not found", json(noReport).get("error").asText());
+    assertEquals(
+        404,
+        server.post("/reports/" + unknown + "/finished", pdfOf("Weekly", NO_DATA)).statusCode());
+
+    String report = "\"periodId\":\"last7\",\"template\":" + NO_DATA;
+    List<List<String>> invalid =
+        List.of(
+            List.of("invalid asOf", "{\"name\":\"A\"," + report + "}"),
+            List.of("invalid asOf", "{\"name\":\"A\",\"asOf\":\"today\"," + report + "}"),
+            List.of("invalid asOf", "{\"name\":\"A\",\"asOf\":1.5," + report + "}"),
+            List.of("invalid asOf", "{\"name\":\"A\",\"asOf\":0," + report + "}"),
+            List.of("invalid width", "{\"name\":\"A\",\"asOf\":1,\"width\":100," + report + "}"),
+            List.of("invalid template", "{\"name\":\"A\",\"periodId\":\"last7\",\"asOf\":1}"),
+            List.of("invalid periodId", "{\"name\":\"A\",\"asOf\":1,\"template\":" + NO_DATA + "}"),
+            List.of("invalid name", "{\"name\":5,\"asOf\":1," + report + "}"),
+            List.of(
+                "invalid name", "{\"name\":\"" + "x".repeat(81) + "\",\"asOf\":1," + report + "}"));
+    for (List<String> entry : invalid) {
+      HttpResponse<String> response = server.post("/reports/" + id + "/finished", entry.get(1));
+      assertEquals(400, response.statusCode(), entry.get(1));
+      assertEquals(entry.get(0), json(response).get("error").asText(), entry.get(1));
+    }
+    assertEquals(List.of(), rendered, "no PDF was made");
+
+    HttpResponse<byte[]> nameless =
+        server.postForBytes(
+            "/reports/" + id + "/finished", "{\"name\":\"  \",\"asOf\":1," + report + "}");
+    assertEquals(
+        200, nameless.statusCode(), "a report may have no name, as its field may be empty");
+    assertEquals("", json(server.get("/reports/" + id + "/finished")).get(0).get("name").asText());
+  }
+
+  @Test
+  void keepsNoPdfWhenItCannotBeMadeOrItsSavedReportWasRemovedWhileItWasMade() throws Exception {
+    String id = save("/reports?realm=manufacturer", REPORT);
+    Path saved = folder.resolve("manufacturer").resolve(id + ".json");
+    PdfRenderer removing =
+        (realm, width, report, token) -> {
+          try {
+            Files.delete(saved);
+          } catch (IOException e) {
+            throw new UncheckedIOException(e);
+          }
+          return PDF;
+        };
+    Router unavailableRouter = new Router(Logins.as(Logins.ADMIN));
+    Router removingRouter = new Router(Logins.as(Logins.ADMIN));
+    new ReportEndpoints(folder, CLOCK, this::managerAs, PdfEndpoints.UNAVAILABLE)
+        .register(unavailableRouter);
+    new ReportEndpoints(folder, CLOCK, this::managerAs, removing).register(removingRouter);
+    String path = "/reports/" + id + "/finished?realm=manufacturer";
+
+    try (TestServer unavailable = new TestServer(unavailableRouter::register);
+        TestServer removedMeanwhile = new TestServer(removingRouter::register)) {
+      assertEquals(503, unavailable.post(path, pdfOf("Weekly", NO_DATA)).statusCode());
+      assertEquals(0, json(server.get(path)).size());
+
+      HttpResponse<String> removed = removedMeanwhile.post(path, pdfOf("Weekly", NO_DATA));
+      assertEquals(404, removed.statusCode());
+      assertEquals("report not found", json(removed).get("error").asText());
+    }
+    assertFalse(Files.exists(folder.resolve("manufacturer").resolve(id)));
   }
 }

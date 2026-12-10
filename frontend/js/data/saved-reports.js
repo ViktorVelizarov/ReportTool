@@ -3,6 +3,9 @@
  * one, to save a new one, to save an old one again and to remove one. A report is saved with its name, its time frame,
  * its template, the answers and switches for the AI and its schedule. The time frame is relative (the last 30 days,
  * say), not two dates, so a report that is opened later is made for the days before that day.
+ *
+ * The service also keeps the PDFs that were made of a saved report, its finished reports, which are listed here and
+ * read as files. A finished report is not opened on the page: it is the PDF, made for the moment it was made for.
  */
 
 import { instructionsOf } from "../model/instructions.js";
@@ -51,6 +54,26 @@ export const SavedReports = {
   /** Saves the report over the saved report with the id, under the name it has now; gives { id, name, updatedAt }. */
   replace: (id, report) => ServiceClient.sendJson("PUT", `/reports/${encodeURIComponent(id)}`, report, realm()),
 
-  /** Removes the saved report with the id from the service, which then does not have it any more. */
+  /**
+   * Removes the saved report with the id from the service, which then does not have it any more, nor its finished
+   * reports.
+   */
   remove: (id) => ServiceClient.send("DELETE", `/reports/${encodeURIComponent(id)}`, realm()),
+
+  /**
+   * The finished reports of the saved report with the id, newest first, each as { id, name, periodId, asOf, createdAt,
+   * createdBy }: the name and the time frame that the report had, the moment it was made for, and when and by whom its
+   * PDF was made.
+   */
+  finished: (id) => ServiceClient.getJson(`/reports/${encodeURIComponent(id)}/finished`, realm()),
+
+  /**
+   * Has the service make the PDF of the request (see model/exports.js) and keep it as a finished report of the saved
+   * report with the id; gives the PDF.
+   */
+  finish: (id, request) => ServiceClient.postForFile(`/reports/${encodeURIComponent(id)}/finished`, request, realm()),
+
+  /** The PDF of the finished report with finishedId of the saved report with the id. */
+  finishedPdf: (id, finishedId) =>
+    ServiceClient.getFile(`/reports/${encodeURIComponent(id)}/finished/${encodeURIComponent(finishedId)}`, realm()),
 };

@@ -214,6 +214,19 @@ const answer = (status, body) => ({ ok: status < 400, status, json: async () => 
 const SERVICE_USER_REALM = "master";
 let savedReports = new Map();
 
+/** The finished reports of each saved report by its realm and id, newest first, as the service lists them. */
+let finishedReports = new Map();
+
+/** The PDF that the service makes of every report. */
+export const PDF_TEXT = "%PDF-1.7 a report";
+
+/** An answer that is a file, as the service gives a PDF. */
+const fileAnswer = (text) => ({
+  ok: true,
+  status: 200,
+  blob: async () => new Blob([text], { type: "application/pdf" }),
+});
+
 const summaryOf = ({ id, name, updatedAt }) => ({ id, name, updatedAt });
 const nameKey = (name) => name.toLowerCase();
 
@@ -241,6 +254,7 @@ function respondReports(method, id, realm, body) {
     if (method === "GET") return answer(200, reports.get(id));
     if (method === "DELETE") {
       reports.delete(id);
+      finishedReports.delete(`${realm}/${id}`);
       return answer(204, null);
     }
   }
@@ -263,6 +277,26 @@ function respondReports(method, id, realm, body) {
   return answer(200, summaryOf(saved));
 }
 
+/**
+ * What the service does with the finished reports of a saved report: a PDF that is made is kept with it, newest first,
+ * and is given as a file.
+ */
+function respondFinished(method, id, finishedId, realm, body) {
+  if (!savedReports.get(realm)?.has(id)) return answer(404, { error: "report not found" });
+  const key = `${realm}/${id}`;
+  const finished = finishedReports.get(key) ?? [];
+  if (method === "POST") {
+    const { name, periodId, asOf } = body;
+    const made = { id: `finished-${finished.length + 1}`, name, periodId, asOf, createdAt: NOW, createdBy: "admin" };
+    finishedReports.set(key, [made, ...finished]);
+    return fileAnswer(PDF_TEXT);
+  }
+  if (!finishedId) return answer(200, finished);
+  return finished.some((report) => report.id === finishedId)
+    ? fileAnswer(PDF_TEXT)
+    : answer(404, { error: "finished report not found" });
+}
+
 function respond(url, init) {
   const { pathname, searchParams } = new URL(url, "http://service");
   const [, first, id, second, name, last, tail] = pathname.split("/");
@@ -271,6 +305,10 @@ function respond(url, init) {
   if (pathname === "/branding") return answer(200, BRANDING);
   if (pathname === "/ai/status") return answer(200, AI_STATUS);
   if (pathname === "/ai/text") return answer(200, writtenText(JSON.parse(init.body).descriptions));
+  if (first === "reports" && second === "finished") {
+    const body = init?.body && JSON.parse(init.body);
+    return respondFinished(init?.method ?? "GET", id, name, searchParams.get("realm") ?? SERVICE_USER_REALM, body);
+  }
   if (first === "reports") {
     return respondReports(
       init?.method ?? "GET",
@@ -313,6 +351,7 @@ function respond(url, init) {
 export function installFakeService() {
   const calls = [];
   savedReports = new Map();
+  finishedReports = new Map();
   ServiceClient.fetch = async (url, init) => {
     calls.push(init?.method ? `${init.method} ${url}` : url);
     return respond(url, init);
