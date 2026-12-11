@@ -9,7 +9,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -219,33 +218,13 @@ final class ReportStore {
     return report;
   }
 
-  /**
-   * Writes the report to a file of its own and moves that over the report, which replaces it in one
-   * step.
-   */
+  /** Writes the report over its file, in one step. */
   private void write(String realm, SavedReport report) {
-    Path folder = folder(realm);
-    Path temporary = null;
+    Path file = file(realm, report.id());
     try {
-      Files.createDirectories(folder);
-      temporary = Files.createTempFile(folder, "report-", ".tmp");
-      Files.write(temporary, Json.write(report));
-      Files.move(temporary, file(realm, report.id()), StandardCopyOption.ATOMIC_MOVE);
+      StoredFiles.write(file, Json.write(report));
     } catch (IOException e) {
-      throw new UncheckedIOException("Cannot save the report in " + folder + ": " + e, e);
-    } finally {
-      removeQuietly(temporary);
-    }
-  }
-
-  private static void removeQuietly(Path file) {
-    if (file == null) {
-      return;
-    }
-    try {
-      Files.deleteIfExists(file);
-    } catch (IOException e) {
-      LOG.warn("Cannot remove {}: {}", file, e.toString());
+      throw new UncheckedIOException("Cannot save the report in " + file.getParent() + ": " + e, e);
     }
   }
 }

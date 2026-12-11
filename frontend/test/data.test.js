@@ -126,6 +126,27 @@ test("a page under a proxy path makes its calls under that path", async () => {
   ]);
 });
 
+test("a file is read with a GET, and a file is made, under the parameters of the call", async () => {
+  const fetch = ServiceClient.fetch;
+  const sent = [];
+  try {
+    const file = new Blob(["%PDF-"], { type: "application/pdf" });
+    ServiceClient.fetch = async (path, init) => {
+      sent.push(`${init?.method ?? "GET"} ${path}`);
+      return { ok: true, status: 200, blob: async () => file };
+    };
+    assert.equal(await ServiceClient.getFile("/reports/r/finished/f", { realm: "manufacturer" }), file);
+    assert.equal(await ServiceClient.postForFile("/reports/r/finished", {}, { realm: "manufacturer" }), file);
+  } finally {
+    ServiceClient.fetch = fetch;
+  }
+
+  assert.deepEqual(sent, [
+    "GET /reports/r/finished/f?realm=manufacturer",
+    "POST /reports/r/finished?realm=manufacturer",
+  ]);
+});
+
 test("an answer that is not a success is an error with the message of the service and its status", async () => {
   await assert.rejects(
     ServiceClient.getJson(ASSET("nope")),

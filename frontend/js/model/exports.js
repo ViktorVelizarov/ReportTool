@@ -1,11 +1,12 @@
 /**
  * What a report is exported as: the names of the files, and the request that has the service make the PDF. The service
  * hands the request to a browser that opens this page again (see ui/render.js), which turns it back into the state of
- * the report.
+ * the report. And how a PDF that the service keeps, a finished report, is listed.
  */
 
 import { initialState } from "../state.js";
-import { PERIODS } from "./periods.js";
+import { formatDate, formatDateTime, formatRange } from "./format.js";
+import { PERIODS, resolvePeriod } from "./periods.js";
 
 function slugify(text) {
   return text
@@ -56,4 +57,15 @@ export function stateOfPdfRequest(request) {
     ai: Object.keys(blocks).length > 0 ? { status: "ready", blocks } : null,
     editMode: false,
   };
+}
+
+/**
+ * A finished report (see data/saved-reports.js) as the list of them shows it: the days that it is about, as its cover
+ * says them, and when and by whom its PDF was made: "1 Nov – 30 Nov 2026 · Tue 1 Dec, 09:00 by admin". A time frame
+ * that the page does not know is the day of the moment that the report was made for.
+ */
+export function describeFinished({ periodId, asOf, createdAt, createdBy }) {
+  const period = PERIODS.some(({ id }) => id === periodId) ? resolvePeriod(periodId, new Date(asOf)) : null;
+  const days = period ? formatRange(period.start, period.end) : formatDate(new Date(asOf));
+  return `${days} · ${formatDateTime(new Date(createdAt))} by ${createdBy}`;
 }

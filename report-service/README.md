@@ -4,8 +4,9 @@ An external service for [OpenRemote](https://openremote.io). It serves the Repor
 [frontend](../frontend) folder) and registers itself in the manager's external service registry so the interface can
 be shown inside the manager UI. It also exposes live OpenRemote data (assets, attributes and their stored history) and
 the asset model as read-only JSON, makes the PDF of a report (see [PDF export](#pdf-export)), keeps the reports that
-authors save (see [Saved reports](#saved-reports)) and has a language model write the text of a report, when one is
-set up (see [AI text](#ai-text)).
+authors save (see [Saved reports](#saved-reports)) and the PDFs that they export of them (see
+[Finished reports](#finished-reports)), and has a language model write the text of a report, when one is set up (see
+[AI text](#ai-text)).
 
 On startup it registers as `report-service`, then sends a heartbeat every 20 seconds (the manager drops a service
 after 60 seconds without one). If the manager forgets it (for example after a restart) it registers again, and it
@@ -106,9 +107,9 @@ of the realm comes in, and the keys are kept for five minutes.
 
 What a user may do follows the manager's rules, and the roles work as those of Insights do, as OpenRemote asked:
 
-- **Roles.** Reading (the data, the asset model, the branding, the saved reports and the PDF export) needs the role
-  `read:services`, which the manager asks as well to show its Services page. Saving and removing reports, and having
-  the [AI text](#ai-text) written, needs `write:services`, as changing a dashboard of Insights needs `write:insights`,
+- **Roles.** Reading (the data, the asset model, the branding, the saved and finished reports and the PDF export)
+  needs the role `read:services`, which the manager asks as well to show its Services page. Saving and removing
+  reports, keeping their PDFs and having the [AI text](#ai-text) written, needs `write:services`, as changing a dashboard of Insights needs `write:insights`,
   and the web interface of a user without it only shows the reports (see the
   [frontend README](../frontend/README.md#saved-reports)). Both are roles of the
   manager (of its client `openremote`); a user gets them in the manager with their roles, and the composite roles Read
@@ -322,7 +323,7 @@ the look of OpenRemote then. An unknown realm has no entry of its own and gets t
 
 Errors are `{"error": "..."}`. `400` is an invalid parameter or body, `401` a call without a valid login and `403` one
 that the user may not make, or that the manager refuses them (see [Login](#login)), `404` an unknown path, asset,
-attribute or saved report, `405` a method that the path does not take (`Allow` says which), `409` a name that another
+attribute, saved report or finished report, `405` a method that the path does not take (`Allow` says which), `409` a name that another
 saved report has, `413` a data point query that returns too much, or a body that is too large, and `415` a body that is
 not sent as `application/json`. `502` means OpenRemote failed or refused the service (for example the service user
 lacks a role, or Keycloak cannot be reached to check a login) or, for a PDF, that it could not be made; `503` that the
@@ -342,7 +343,8 @@ which is the width that the PDF is laid out in; 1280 when it is left out, and `4
 that range), `name`, `periodId`, `asOf` (the moment the report is made for, in milliseconds), `template` (the layout and
 widgets, a `DashboardTemplate` of OpenRemote's Insights) and `text` (the generated text that the author approved, as
 `{block id: text}`). The service reads only the realm and the width; the page that is printed checks the rest and
-refuses what is not a report.
+refuses what is not a report. The PDF of a saved report is made in the same way when it is kept with the report (see
+[Finished reports](#finished-reports)).
 
 **How it works.** For every PDF the service starts a headless browser with a profile of its own, opens `/render.html` of
 this service in it, in a window as wide as the report is in Preview, and has it print the page when it is drawn. That
@@ -433,6 +435,51 @@ with the container.
 folder could overwrite each other. A report can be 2 MB at most (`413`). A report has no author: anyone who sees it
 and has the role `write:services` can change or remove it for all the others, and when two people save the same report
 the last save wins. A failure to read or write a file is a `500`, with the cause in the log.
+
+## Finished reports
+
+The service keeps the PDF of a saved report each time that an author exports it, as a finished report of that report,
+so that it can be downloaded again later as it was made. The web interface lists them for the saved report that is open
+(see the [frontend README](../frontend/README.md#saved-reports)).
+
+| Endpoint                                  | Description                                                                                                                                                                       |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /reports/{id}/finished`              | The finished reports of the saved report, newest first: `[{id, name, periodId, asOf, createdAt, createdBy}]`.                                                                     |
+| `POST /reports/{id}/finished`             | Makes the PDF of the report in the body, as `POST /export/pdf` does, and keeps it as a finished report of the saved report with the ID. The answer is the PDF, `application/pdf`. |
+| `GET /reports/{id}/finished/{finishedId}` | The PDF of the finished report, `application/pdf`; one that the saved report does not have is a `404`.                                                                            |
+
+All of them take the optional query parameter `realm`, as the saved reports do, which is also the realm of the PDF (the
+`realm` of the body is not used), and answer a saved report that is not there for the user with a `404`. Reading needs
+the role `read:services` and keeping a PDF `write:services`, so the PDF that a user who may only read exports is
+downloaded but not kept. The body of `POST` is that of `POST /export/pdf`: the report as it is on the page, also when
+it has changes that are not saved. Besides the width, the service checks what it keeps of it:
+
+| Property   | Description                                                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`     | Up to 80 characters without control characters; the spaces around it are dropped, and it may be empty, as the field of the name may. |
+| `periodId` | The time frame of the report, as for a saved report. Required.                                                                       |
+| `asOf`     | The moment that the report is made for, a whole number of Unix milliseconds above 0. Required.                                       |
+| `template` | The layout and widgets, as for a saved report. Required.                                                                             |
+
+A finished report is what the web interface needs to name the PDF and to say which days it is about: the `name`,
+`periodId` and `asOf` of the request, and when the PDF was made (`createdAt`, Unix milliseconds) and by whom
+(`createdBy`, the user name of the login). The text of the AI is not kept apart: it is in the PDF.
+
+**Who sees a finished report.** A PDF shows what its maker could read to everyone who opens it, where a report on the
+page reads its data as whoever looks at it. So a finished report is only there for a user who sees its saved report and
+may read all the data in the PDF (`ReportData.shownInPdf`): the data that counts for a saved report, the assets of a
+table of chosen assets also when it shows none of their attributes (their names are in it), and the assets of a table of
+all the assets of a type that its maker could read. The service asks the manager for the last as the maker, when it
+keeps the PDF, and keeps all of it with the PDF; which of it a user may read it asks in one query for all the finished
+reports of a list. A finished report that is not there for the user is not in their list, and downloading it is a
+`404`. A user may only keep a PDF whose data they may read (`403` otherwise). A super user sees them all.
+
+**Where they are kept.** Next to the file of their saved report, in a folder named after its ID: each is its PDF,
+`{realm}/{id}/{finishedId}.pdf`, and what it is, `{realm}/{id}/{finishedId}.json`. The PDF is written first and the JSON
+file last, each in one step, so a finished report is only listed once all of its PDF is there, and a file that is not a
+finished report is skipped and logged. They are kept until their saved report is removed: `DELETE /reports/{id}`
+removes them with it, and logs what it cannot remove. A PDF that was being made while its saved report was removed is
+not kept (`404`).
 
 ## AI text
 
@@ -553,9 +600,10 @@ The code is in `src/main/java/com/example/reportservice`, one package per concer
   `/api/{realm}/model`.
 - `export` - `PdfEndpoints` and the `PdfRenderer` that makes the PDF: `ChromiumPdfRenderer` has Playwright start its
   Chromium for every PDF and print the page.
-- `report` - `ReportEndpoints` and the `ReportStore` that keeps the saved reports as files; `ReportDraft` is a report
-  as it is sent to be saved, and checks it, and `ReportData` finds the data that a report shows and asks the manager
-  which of it a user may read.
+- `report` - `ReportEndpoints` and the `ReportStore` that keeps the saved reports as files, and the
+  `FinishedReportStore` that keeps their PDFs; `ReportDraft` is a report as it is sent to be saved, and checks it,
+  `PdfRequest` the same for a PDF that is kept, and `ReportData` finds the data that a report or its PDF shows and asks
+  the manager which of it a user may read.
 
 A new feature is a new package next to `asset`, `datapoint` and `model`, with an `...Endpoints` class that
 `ReportService` registers on the router.

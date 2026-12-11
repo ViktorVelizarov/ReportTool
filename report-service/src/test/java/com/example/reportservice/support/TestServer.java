@@ -83,6 +83,13 @@ public final class TestServer implements AutoCloseable {
     return http.send(jsonRequest("POST", path, body), HttpResponse.BodyHandlers.ofByteArray());
   }
 
+  /** Like {@link #get}, for an answer that is a file and not text. */
+  public HttpResponse<byte[]> getForBytes(String path) throws IOException, InterruptedException {
+    return http.send(
+        HttpRequest.newBuilder(URI.create(url() + path)).build(),
+        HttpResponse.BodyHandlers.ofByteArray());
+  }
+
   /** A GET with this {@code Authorization} header. */
   public HttpResponse<String> getAs(String authorization, String path)
       throws IOException, InterruptedException {

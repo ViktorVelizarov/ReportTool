@@ -3,8 +3,9 @@
  * when nothing changes. The setup of a report is its name, its time frame, the template of its widgets, the layout
  * and settings that the dashboard builder edits (see builder/), what the author told the AI about it, and its
  * schedule, if it has one. That is what is saved; the saved reports themselves are kept by the report service (see
- * data/saved-reports.js and ui/saved-reports.js), and the state knows which one is open, what they are called, and what
- * the open report was when it was last saved, opened or started, to tell whether it has changes that are not saved.
+ * data/saved-reports.js and ui/saved-reports.js), and the state knows which one is open, what they are called, what
+ * the open report was when it was last saved, opened or started, to tell whether it has changes that are not saved,
+ * and which PDFs were made of the open one, its finished reports.
  */
 
 import { DashboardService } from "./builder/service/dashboard-service.js";
@@ -59,6 +60,9 @@ export function initialState(asOf = Date.now()) {
     ai: null,
     textRuns: 0, // how often text was asked for: the number of the last run
     saved: null, // null | [{ id, name, updatedAt }]: the saved reports of the realm, null while they are not known
+    // null | [{ id, name, periodId, asOf, createdAt, createdBy }]: the finished reports of the saved report that is
+    // open, newest first; none for a report that is not saved, and null while they are not known
+    finished: [],
     asOf,
   });
 }
@@ -162,12 +166,16 @@ export const newReport = (state) =>
     selectedId: undefined,
     ai: null,
     editMode: !state.readOnly,
+    finished: [],
   });
 
 // --- Saved reports ---
 
 /** The saved reports of the realm, as the service lists them; null when they could not be read. */
 export const setSavedReports = (state, saved) => ({ ...state, saved });
+
+/** The finished reports of the open saved report, as the service lists them; null when they could not be read. */
+export const setFinishedReports = (state, finished) => ({ ...state, finished });
 
 /** The report as it is saved: its setup, and not what is only on the page (the selection, the mode, the text). */
 export const reportOf = (state) => ({
@@ -181,16 +189,17 @@ export const reportOf = (state) => ({
 /**
  * The report that is open was saved as the saved report with the id, so saving it again replaces that report. The
  * report is the one that was sent to the service (see reportOf): a change that was made while it was being saved is not
- * in it, so that change is still not saved.
+ * in it, so that change is still not saved. A report that was saved as a new one has no finished reports yet.
  */
 export function reportSaved(state, id, report) {
   if (id === state.reportId && objectsEqual(report, state.baseline)) return state;
-  return withBaseline({ ...state, reportId: id }, report);
+  return withBaseline({ ...state, reportId: id, finished: id === state.reportId ? state.finished : [] }, report);
 }
 
 /**
  * Opens a saved report in place of the report that is open. The report is made for the moment asOf, and its time frame
- * is relative to it (the last 30 days, say), so a report that is opened later shows the days before that day.
+ * is relative to it (the last 30 days, say), so a report that is opened later shows the days before that day. Its
+ * finished reports are not known yet.
  */
 export function loadReport(state, report, asOf) {
   return withBaseline({
@@ -203,6 +212,7 @@ export function loadReport(state, report, asOf) {
     schedule: report.schedule && jsonCopy(report.schedule),
     selectedId: undefined,
     ai: null,
+    finished: null,
     asOf,
   });
 }

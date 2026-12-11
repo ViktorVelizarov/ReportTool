@@ -2,12 +2,23 @@
  * Saving the report that is open to the report service, opening a report that was saved, and deleting one, so that an
  * author finds their reports again later and can get rid of the ones they do not need. The service keeps them for the
  * realm; this module says what happened. It also warns the author about changes that are not saved before they are
- * lost, when another report is opened and when the page is left.
+ * lost, when another report is opened and when the page is left. And it lists the finished reports of the saved report
+ * that is open, the PDFs that were made of it, which can be downloaded again.
  */
 
 import { SavedReports } from "../data/saved-reports.js";
-import { hasUnsavedChanges, loadReport, newReport, reportOf, reportSaved, setSavedReports } from "../state.js";
+import { describeFinished, exportFileName } from "../model/exports.js";
+import {
+  hasUnsavedChanges,
+  loadReport,
+  newReport,
+  reportOf,
+  reportSaved,
+  setFinishedReports,
+  setSavedReports,
+} from "../state.js";
 import { ask } from "./dialog.js";
+import { downloadFinishedPdf } from "./export.js";
 import { showToast } from "./toast.js";
 
 const ERROR_MS = 8000;
@@ -43,6 +54,27 @@ export async function readSaved(store) {
     fail(`The saved reports could not be read: ${error.message}`);
   }
   store.update((state) => setSavedReports(state, saved));
+}
+
+/** The finished reports of the saved report with the id, or null when the service cannot say (the author is told). */
+async function finishedOf(id) {
+  try {
+    return await SavedReports.finished(id);
+  } catch (error) {
+    console.error(error);
+    fail(`The finished reports could not be read: ${error.message}`);
+    return null;
+  }
+}
+
+/**
+ * Reads the finished reports of the saved report with the id into the state, while it is the one that is open: by
+ * default the one that is open now.
+ */
+export async function readFinished(store, id = store.get().reportId) {
+  if (!id) return;
+  const finished = await finishedOf(id);
+  store.update((state) => (state.reportId === id ? setFinishedReports(state, finished) : state));
 }
 
 /**
@@ -95,17 +127,18 @@ export async function saveCurrent(store) {
 
 /**
  * Deletes the saved report that is open, after the author confirmed it: the service no longer has it and the list no
- * longer shows it, so it cannot be opened again, and a new report takes its place on the page. The saved report is
- * shared by everyone who works in the realm, so the question says so. A report that the service does not have any more
- * is as good as deleted.
+ * longer shows it, so it cannot be opened again, and a new report takes its place on the page. The service deletes its
+ * finished reports with it. The saved report is shared by everyone who works in the realm, so the question says so. A
+ * report that the service does not have any more is as good as deleted.
  */
 export async function deleteCurrent(store) {
-  const { reportId, saved } = store.get();
+  const { reportId, saved, finished } = store.get();
   if (!reportId) return;
   const name = saved?.find((report) => report.id === reportId)?.name ?? reportOf(store.get()).name;
+  const withFinished = finished?.length === 0 ? "" : " and all its finished reports";
   const choice = await ask({
     title: "Are you sure?",
-    text: `This will delete “${name}” permanently, for everyone who works in this realm.`,
+    text: `This will delete “${name}”${withFinished} permanently, for everyone who works in this realm.`,
     confirm: "Delete",
     theme: "error",
   });
@@ -127,12 +160,13 @@ export async function deleteCurrent(store) {
   });
 }
 
-/** Opens the saved report with the id, made for the moment that moment() gives. */
+/** Opens the saved report with the id, made for the moment that moment() gives, with its finished reports. */
 function openSaved(store, id, moment) {
   return exclusively(async () => {
     try {
       const report = await SavedReports.open(id);
-      store.update((state) => loadReport(state, report, moment()));
+      const finished = await finishedOf(id);
+      store.update((state) => setFinishedReports(loadReport(state, report, moment()), finished));
       showToast(`Opened “${report.name}”`);
     } catch (error) {
       console.error(error);
@@ -156,6 +190,27 @@ export function savedReportItems(saved, mayWrite = true) {
       : saved.map((report) => ({ label: report.name, value: report.id }));
   if (!mayWrite) return reports;
   return [{ label: "New report", value: NEW_REPORT }, ...(reports.length > 0 ? [{ component: "hr" }, ...reports] : [])];
+}
+
+/**
+ * The items of the select of the finished reports of the saved report that is open, newest first. When the service
+ * could not say which there are, the select offers to ask again.
+ */
+export function finishedReportItems(finished) {
+  return finished === null
+    ? [{ label: "Finished reports could not be read. Try again", value: READ_AGAIN }]
+    : finished.map((report) => ({ label: describeFinished(report), value: report.id }));
+}
+
+/**
+ * Does what was chosen in the select of the finished reports: downloads the PDF of a finished report, under the name
+ * that it had when it was exported, or asks the service again which there are.
+ */
+export async function chooseFinishedReport(store, value) {
+  const { reportId, finished } = store.get();
+  if (value === READ_AGAIN) return readFinished(store);
+  const report = finished?.find((item) => item.id === value);
+  if (report) await downloadFinishedPdf(exportFileName(report.name, report.asOf, "pdf"), reportId, report.id);
 }
 
 /**

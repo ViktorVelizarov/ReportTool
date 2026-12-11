@@ -25,6 +25,7 @@ import {
   reportSaved,
   selectWidget,
   setEditMode,
+  setFinishedReports,
   setInstructions,
   setName,
   setPeriod,
@@ -268,6 +269,32 @@ test("the saved reports of the realm are kept, and none is kept when they could 
 
   assert.equal(known.saved, saved);
   assert.equal(setSavedReports(known, null).saved, null);
+});
+
+/** Finished reports, as the service lists them: the PDFs that were made of a saved report. */
+const FINISHED = [
+  { id: "finished-2", name: "Irrigation report", periodId: "last7", asOf: NOW, createdAt: NOW, createdBy: "admin" },
+  { id: "finished-1", name: "Irrigation", periodId: "last7", asOf: NOW - 1, createdAt: NOW - 1, createdBy: "admin" },
+];
+
+test("a report that is not saved has no finished reports, and those of a saved report are read when it opens", () => {
+  assert.deepEqual(initialState(NOW).finished, []);
+
+  const opened = loadReport(initialState(NOW), savedAs(withReport()), NOW);
+  assert.equal(opened.finished, null, "they are not known yet");
+  const known = setFinishedReports(opened, FINISHED);
+  assert.equal(known.finished, FINISHED);
+  assert.equal(setFinishedReports(known, null).finished, null, "none are known when they could not be read");
+
+  assert.deepEqual(newReport(known).finished, []);
+});
+
+test("saving a report again keeps its finished reports, and saving it as a new report starts without any", () => {
+  const open = setFinishedReports(loadReport(initialState(NOW), savedAs(withReport()), NOW), FINISHED);
+
+  assert.equal(afterSave(setName(open, "Renamed")).finished, FINISHED);
+  assert.deepEqual(afterSave(open, "report-2").finished, []);
+  assert.deepEqual(afterSave(withReport()).finished, []);
 });
 
 test("a report that is saved is the report that is open from then on, and saving it again changes nothing", () => {

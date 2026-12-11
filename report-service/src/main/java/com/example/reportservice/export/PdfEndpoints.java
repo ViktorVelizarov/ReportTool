@@ -7,7 +7,10 @@ import com.example.reportservice.web.Request;
 import com.example.reportservice.web.Router;
 import com.fasterxml.jackson.databind.JsonNode;
 
-/** The export endpoint: {@code POST /export/pdf}. */
+/**
+ * The export endpoint: {@code POST /export/pdf}. A PDF of a saved report that is kept with it is
+ * made by the endpoints of the saved reports, in the same way.
+ */
 public final class PdfEndpoints {
 
   /** The width of the layout of a report that does not say which width it has in Preview. */
@@ -55,7 +58,13 @@ public final class PdfEndpoints {
     return new Binary("application/pdf", pdf);
   }
 
-  private static int widthOf(JsonNode width) {
+  /**
+   * The width that a request for a PDF gives the report: a whole number of pixels from 524 to 4000,
+   * or 1280 when it gives none.
+   *
+   * @throws ApiException 400 for any other width
+   */
+  public static int widthOf(JsonNode width) {
     if (width == null || width.isNull()) {
       return DEFAULT_WIDTH;
     }

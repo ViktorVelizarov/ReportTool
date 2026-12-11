@@ -19,7 +19,7 @@ https://github.com/user-attachments/assets/355d9112-56ac-4833-b7b2-c3aebda81769
 - Report time frames (last week, last 30 days, last year, and more)
 - AI-written report text: introduction, key findings, widget descriptions, and conclusion
 - PDF export
-- Saved reports
+- Saved reports, with the PDFs exported of each (finished reports)
 - Scheduled re-generation of reports with fresh data
 - Login with OpenRemote's Keycloak
 - Docker deployment
@@ -86,7 +86,7 @@ only the credentials and the AI settings, and the compose file sets the rest. Th
 | `OR_GLOBAL_SERVICE`                | no                 | `true` shows Report Studio in every realm. Needs a service user with the realm role `admin`.                                     |
 | `SERVICE_URL`                      | no                 | The address the Manager opens the page at. Its path is the path the service is served under (default `http://localhost:{PORT}`). |
 | `PORT`                             | no                 | The port the service listens on (default `5000`).                                                                                |
-| `REPORTS_DIR`                      | no                 | The folder of the saved reports (default `data/reports`).                                                                        |
+| `REPORTS_DIR`                      | no                 | The folder of the saved reports and their finished reports (default `data/reports`).                                             |
 | `FRAME_ANCESTORS`                  | no                 | Other Manager addresses that may show the page in a frame (default: the address of `OR_MANAGER`).                                |
 | `AI_BASE_URL`, `AI_MODEL`          | for AI text        | The address of an OpenAI-compatible API and the name of the model. Without both, the AI text is off.                             |
 | `AI_API_KEY`                       | for a hosted model | The key of the API. A local model needs none.                                                                                    |
@@ -113,7 +113,10 @@ Every endpoint except `/login` and `/branding/logo` needs `Authorization: Bearer
 | `GET`    | `/reports/{id}`                                      | `read:services`  | One saved report                                                                         |
 | `POST`   | `/reports`                                           | `write:services` | Save a new report                                                                        |
 | `PUT`    | `/reports/{id}`                                      | `write:services` | Save over a report (also renames it)                                                     |
-| `DELETE` | `/reports/{id}`                                      | `write:services` | Delete a report                                                                          |
+| `DELETE` | `/reports/{id}`                                      | `write:services` | Delete a report, with its finished reports                                               |
+| `GET`    | `/reports/{id}/finished`                             | `read:services`  | The PDFs exported of a saved report (finished reports), newest first                     |
+| `POST`   | `/reports/{id}/finished`                             | `write:services` | The report in the body as a PDF, which is kept with the saved report                     |
+| `GET`    | `/reports/{id}/finished/{finishedId}`                | `read:services`  | The PDF of a finished report                                                             |
 | `POST`   | `/export/pdf`                                        | `read:services`  | The report in the body as a PDF                                                          |
 | `GET`    | `/ai/status`                                         | `write:services` | Whether a language model is set up, and which one                                        |
 | `POST`   | `/ai/text`                                           | `write:services` | Have the model write the text of a report                                                |
@@ -129,7 +132,7 @@ ReportTool/
 │   │   ├── openremote/        # Manager client, service registration and heartbeats
 │   │   ├── asset/ datapoint/ model/ branding/
 │   │   │                      # read-only endpoints over the Manager's data
-│   │   ├── report/            # saved reports as JSON files; who may see which report
+│   │   ├── report/            # saved reports as JSON files, their PDFs; who may see which
 │   │   ├── export/            # PDF export with Playwright's Chromium
 │   │   ├── ai/                # calls the language model and checks its answer
 │   │   └── config/            # settings from the environment and .env
