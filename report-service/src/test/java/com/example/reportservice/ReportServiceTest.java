@@ -14,7 +14,6 @@ import com.example.reportservice.support.FakeManager;
 import com.example.reportservice.support.Logins;
 import com.example.reportservice.support.Pdfs;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -35,6 +34,9 @@ class ReportServiceTest {
   /** Lets every request in as a super user. */
   private static final Authenticator AS_ADMIN = Logins.as(Logins.ADMIN);
 
+  /** Where people open the manager, which the emails of the schedules link to. */
+  private static final String MANAGER_PUBLIC_URL = "https://localhost/manager";
+
   private static Config config(boolean globalService) {
     return config("http://localhost:5000", globalService);
   }
@@ -48,12 +50,21 @@ class ReportServiceTest {
         "secret",
         5000,
         serviceUrl,
+        "https://localhost/manager",
         List.of(),
         false,
         globalService,
         true,
         Path.of("reports"),
+        null,
         null);
+  }
+
+  @Test
+  void linksToReportStudioInTheManagerForAUserOfTheRealm() {
+    assertEquals(
+        "https://example.com/manager/?realm=smartcity#/services/report-service",
+        ReportService.managerLink("https://example.com/manager", "smartcity"));
   }
 
   @Test
@@ -98,7 +109,7 @@ class ReportServiceTest {
         new FakeManager()
             .respond("POST /asset/query", FakeManager.ASSETS)
             .respond("POST /asset/count", "2")) {
-      HttpServer server =
+      ReportService.Running running =
           ReportService.startServer(
               0,
               "/services/report-studio",
@@ -107,9 +118,11 @@ class ReportServiceTest {
               reports,
               false,
               AS_ADMIN,
-              null);
+              null,
+              null,
+              MANAGER_PUBLIC_URL);
       try {
-        int port = server.getAddress().getPort();
+        int port = running.server().getAddress().getPort();
 
         for (String page :
             List.of("/services/report-studio/", "/services/report-studio/manufacturer", "/")) {
@@ -123,7 +136,7 @@ class ReportServiceTest {
             "/services/report-studio/",
             get(port, "/services/report-studio").headers().firstValue("Location").orElse(""));
       } finally {
-        server.stop(0);
+        running.close();
       }
     }
   }
@@ -135,11 +148,20 @@ class ReportServiceTest {
             .respond("POST /asset/query", FakeManager.ASSETS)
             .respond("POST /asset/count", "2")
             .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
-      HttpServer server =
+      ReportService.Running running =
           ReportService.startServer(
-              0, "", List.of(), manager.client(), reports, false, AS_ADMIN, null);
+              0,
+              "",
+              List.of(),
+              manager.client(),
+              reports,
+              false,
+              AS_ADMIN,
+              null,
+              null,
+              MANAGER_PUBLIC_URL);
       try {
-        int port = server.getAddress().getPort();
+        int port = running.server().getAddress().getPort();
 
         assertTrue(get(port, "/assets").body().contains("\"total\":2"));
         assertTrue(get(port, "/model/assetInfos").body().contains("RoomAsset"));
@@ -172,7 +194,7 @@ class ReportServiceTest {
             script.headers().firstValue("Content-Type").orElse(""));
         assertEquals(404, get(port, "/missing.js").statusCode());
       } finally {
-        server.stop(0);
+        running.close();
       }
     }
   }
@@ -196,11 +218,20 @@ class ReportServiceTest {
   @Test
   void keepsTheSavedReportsInTheFolderItWasGiven(@TempDir Path reports) throws Exception {
     try (FakeManager manager = new FakeManager()) {
-      HttpServer server =
+      ReportService.Running running =
           ReportService.startServer(
-              0, "", List.of(), manager.client(), reports, false, AS_ADMIN, null);
+              0,
+              "",
+              List.of(),
+              manager.client(),
+              reports,
+              false,
+              AS_ADMIN,
+              null,
+              null,
+              MANAGER_PUBLIC_URL);
       try {
-        int port = server.getAddress().getPort();
+        int port = running.server().getAddress().getPort();
         String report =
             "{\"name\":\"Weekly\",\"periodId\":\"last7\",\"template\":{\"widgets\":[]}}";
 
@@ -223,7 +254,7 @@ class ReportServiceTest {
         assertEquals(
             200, send(port, "PUT", "/reports/" + id + "?realm=manufacturer", report).statusCode());
       } finally {
-        server.stop(0);
+        running.close();
       }
     }
   }
@@ -239,7 +270,7 @@ class ReportServiceTest {
                 .respond("POST /asset/query", FakeManager.ASSETS)
                 .respond("POST /asset/count", "2")
                 .respond("GET /model/assetInfos", FakeManager.ASSET_INFOS)) {
-      HttpServer server =
+      ReportService.Running running =
           ReportService.startServer(
               0,
               "",
@@ -248,12 +279,17 @@ class ReportServiceTest {
               reports,
               false,
               new AccessTokens(keycloak.url(), "master", HttpClient.newHttpClient()),
-              null);
+              null,
+              null,
+              MANAGER_PUBLIC_URL);
       try {
         String login = "Bearer " + keycloak.token("master").signed();
         HttpRequest request =
             HttpRequest.newBuilder(
-                    URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/export/pdf"))
+                    URI.create(
+                        "http://127.0.0.1:"
+                            + running.server().getAddress().getPort()
+                            + "/export/pdf"))
                 .header("Authorization", login)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(REPORT))
@@ -276,7 +312,7 @@ class ReportServiceTest {
         assertEquals(
             login, manager.lastAuthorization("POST /asset/query"), "as the user who asked");
       } finally {
-        server.stop(0);
+        running.close();
       }
     }
   }
@@ -289,7 +325,7 @@ class ReportServiceTest {
             new FakeManager()
                 .respond("POST /asset/query", FakeManager.ASSETS)
                 .respond("POST /asset/count", "2")) {
-      HttpServer server =
+      ReportService.Running running =
           ReportService.startServer(
               0,
               "",
@@ -298,9 +334,11 @@ class ReportServiceTest {
               reports,
               false,
               new AccessTokens(keycloak.url(), "smartcity", HttpClient.newHttpClient()),
-              null);
+              null,
+              null,
+              MANAGER_PUBLIC_URL);
       try {
-        int port = server.getAddress().getPort();
+        int port = running.server().getAddress().getPort();
         String login = "Bearer " + keycloak.token("smartcity").signed();
         String report =
             "{\"name\":\"Weekly\",\"periodId\":\"last7\",\"template\":{\"widgets\":[]}}";
@@ -332,7 +370,7 @@ class ReportServiceTest {
             get(port, "/login").body(),
             "open to anyone");
       } finally {
-        server.stop(0);
+        running.close();
       }
     }
   }

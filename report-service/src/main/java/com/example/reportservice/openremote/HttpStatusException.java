@@ -9,7 +9,7 @@ public final class HttpStatusException extends IOException {
 
   private final int status;
 
-  HttpStatusException(int status, byte[] body) {
+  public HttpStatusException(int status, byte[] body) {
     super("HTTP " + status + " '" + preview(body) + "'");
     this.status = status;
   }

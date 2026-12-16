@@ -1,0 +1,313 @@
+{
+  "name": "Irrigation report",
+  "periodId": "last7",
+  "template": {
+    "id": "irrigation",
+    "columns": 12,
+    "maxScreenWidth": 4000,
+    "screenPresets": [
+      {
+        "id": "mobile",
+        "displayName": "dashboard.size.mobile",
+        "breakpoint": 640,
+        "scalingPreset": "WRAP_TO_SINGLE_COLUMN"
+      }
+    ],
+    "widgets": [
+      {
+        "id": "irrigation-1",
+        "displayName": "Water flow",
+        "widgetTypeId": "linechart",
+        "gridItem": {
+          "id": "irrigation-1",
+          "x": 0,
+          "y": 0,
+          "w": 8,
+          "h": 5,
+          "minW": 2,
+          "minH": 2,
+          "noResize": false,
+          "noMove": false,
+          "locked": false
+        },
+        "widgetConfig": {
+          "attributeRefs": [
+            {
+              "id": "5xl65BMWEKtRiEchVBkANS",
+              "name": "flowWater"
+            },
+            {
+              "id": "6PH7Ti0yKO9iQG8xeRMtSZ",
+              "name": "flowWater"
+            }
+          ],
+          "attributeColors": [],
+          "datapointQuery": {
+            "type": "lttb",
+            "amountOfPoints": 200
+          },
+          "attributeConfig": {
+            "smoothAttributes": [
+              {
+                "id": "5xl65BMWEKtRiEchVBkANS",
+                "name": "flowWater"
+              }
+            ],
+            "areaAttributes": [
+              {
+                "id": "5xl65BMWEKtRiEchVBkANS",
+                "name": "flowWater"
+              }
+            ]
+          },
+          "chartOptions": {
+            "options": {
+              "scales": {
+                "y": {},
+                "y1": {}
+              }
+            }
+          },
+          "defaultTimePresetKey": "last7Days",
+          "showLegend": true,
+          "showZoomBar": false,
+          "stacked": false,
+          "followReportPeriod": true
+        }
+      },
+      {
+        "id": "irrigation-2",
+        "displayName": "Tank level",
+        "widgetTypeId": "gauge",
+        "gridItem": {
+          "id": "irrigation-2",
+          "x": 8,
+          "y": 0,
+          "w": 4,
+          "h": 5,
+          "minW": 1,
+          "minH": 1,
+          "noResize": false,
+          "noMove": false,
+          "locked": false
+        },
+        "widgetConfig": {
+          "attributeRefs": [
+            {
+              "id": "5xl65BMWEKtRiEchVBkANS",
+              "name": "tankLevel"
+            }
+          ],
+          "thresholds": [
+            [0, "#ef5350"],
+            [200, "#ff9800"],
+            [500, "#4caf50"]
+          ],
+          "decimals": 0,
+          "min": 0,
+          "max": 1500,
+          "valueType": "number"
+        }
+      },
+      {
+        "id": "irrigation-3",
+        "displayName": "Nutrients",
+        "widgetTypeId": "barchart",
+        "gridItem": {
+          "id": "irrigation-3",
+          "x": 0,
+          "y": 5,
+          "w": 6,
+          "h": 5,
+          "minW": 2,
+          "minH": 2,
+          "noResize": false,
+          "noMove": false,
+          "locked": false
+        },
+        "widgetConfig": {
+          "attributeRefs": [
+            {
+              "id": "5xl65BMWEKtRiEchVBkANS",
+              "name": "flowNutrients"
+            },
+            {
+              "id": "6PH7Ti0yKO9iQG8xeRMtSZ",
+              "name": "flowNutrients"
+            }
+          ],
+          "attributeColors": [],
+          "attributeSettings": {
+            "methodAvgAttributes": [
+              {
+                "id": "5xl65BMWEKtRiEchVBkANS",
+                "name": "flowNutrients"
+              },
+              {
+                "id": "6PH7Ti0yKO9iQG8xeRMtSZ",
+                "name": "flowNutrients"
+              }
+            ]
+          },
+          "datapointQuery": {
+            "type": "interval"
+          },
+          "chartOptions": {
+            "options": {
+              "scales": {
+                "y": {},
+                "y1": {}
+              }
+            }
+          },
+          "defaultTimeWindowKey": "7Days",
+          "defaultTimePrefixKey": "last",
+          "defaultInterval": "auto",
+          "showLegend": true,
+          "stacked": false,
+          "decimals": 1,
+          "followReportPeriod": true
+        }
+      },
+      {
+        "id": "irrigation-4",
+        "displayName": "Salinity",
+        "widgetTypeId": "kpi",
+        "gridItem": {
+          "id": "irrigation-4",
+          "x": 6,
+          "y": 5,
+          "w": 3,
+          "h": 2,
+          "minW": 1,
+          "minH": 1,
+          "noResize": false,
+          "noMove": false,
+          "locked": false
+        },
+        "widgetConfig": {
+          "attributeRefs": [
+            {
+              "id": "29ztI1P1kkwTJnLeMdsFL4",
+              "name": "salinity"
+            }
+          ],
+          "period": "day",
+          "decimals": 1,
+          "deltaFormat": "absolute",
+          "followReportPeriod": false
+        }
+      },
+      {
+        "id": "irrigation-5",
+        "displayName": "Soil temperature",
+        "widgetTypeId": "kpi",
+        "gridItem": {
+          "id": "irrigation-5",
+          "x": 9,
+          "y": 5,
+          "w": 3,
+          "h": 2,
+          "minW": 1,
+          "minH": 1,
+          "noResize": false,
+          "noMove": false,
+          "locked": false
+        },
+        "widgetConfig": {
+          "attributeRefs": [
+            {
+              "id": "29ztI1P1kkwTJnLeMdsFL4",
+              "name": "temperature"
+            }
+          ],
+          "period": "day",
+          "decimals": 1,
+          "deltaFormat": "percentage",
+          "followReportPeriod": true
+        }
+      },
+      {
+        "id": "irrigation-6",
+        "displayName": "Irrigation",
+        "widgetTypeId": "table",
+        "gridItem": {
+          "id": "irrigation-6",
+          "x": 6,
+          "y": 7,
+          "w": 6,
+          "h": 3,
+          "noResize": false,
+          "noMove": false,
+          "locked": false
+        },
+        "widgetConfig": {
+          "assetType": "IrrigationAsset",
+          "allOfType": true,
+          "assetIds": [],
+          "attributeNames": ["flowWater", "tankLevel"],
+          "tableSize": 10,
+          "tableOptions": [10, 25, 100]
+        }
+      },
+      {
+        "id": "irrigation-7",
+        "displayName": "Site plan",
+        "widgetTypeId": "image",
+        "gridItem": {
+          "id": "irrigation-7",
+          "x": 6,
+          "y": 10,
+          "w": 6,
+          "h": 5,
+          "minW": 1,
+          "minH": 1,
+          "noResize": false,
+          "noMove": false,
+          "locked": false
+        },
+        "widgetConfig": {
+          "attributeRefs": [
+            {
+              "id": "5xl65BMWEKtRiEchVBkANS",
+              "name": "flowWater"
+            },
+            {
+              "id": "5xl65BMWEKtRiEchVBkANS",
+              "name": "tankLevel"
+            },
+            {
+              "id": "29ztI1P1kkwTJnLeMdsFL4",
+              "name": "temperature"
+            }
+          ],
+          "showTimestampControls": false,
+          "imagePath": "https://example.com/plan.png",
+          "markers": [
+            {
+              "attributeRef": {
+                "id": "5xl65BMWEKtRiEchVBkANS",
+                "name": "flowWater"
+              },
+              "coordinates": [48, 19]
+            },
+            {
+              "attributeRef": {
+                "id": "5xl65BMWEKtRiEchVBkANS",
+                "name": "tankLevel"
+              },
+              "coordinates": [69, 19]
+            },
+            {
+              "attributeRef": {
+                "id": "29ztI1P1kkwTJnLeMdsFL4",
+                "name": "temperature"
+              },
+              "coordinates": [20, 72]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -60,7 +60,7 @@ function written(state, text = TEXT) {
 /** The state with the test report open and generated text that is ready. */
 const withText = () => written(withReport());
 
-/** The state after the page saved its report as the saved report with the id. */
+/** The state after the page saved its report as the report template with the id. */
 const afterSave = (state, id = "report-1") => reportSaved(state, id, reportOf(state));
 
 /** The template of the state with one widget changed. */
@@ -82,7 +82,7 @@ test("the store tells its listeners about a new state, and only then", () => {
   assert.equal(store.get().value, 2);
 });
 
-test("the studio opens with an empty report that is not saved, and does not know the saved reports yet", () => {
+test("the studio opens with an empty report that is not saved, and does not know the report templates yet", () => {
   const state = initialState(NOW);
 
   assert.equal(state.name, "Untitled report");
@@ -226,7 +226,7 @@ test("a user who may only look at the reports previews them and has nothing to s
   assert.equal(setReadOnly(initialState(NOW), false).editMode, true, "a user who may write edits a new report");
 });
 
-test("a new report is empty, is not a saved report and keeps the time frame", () => {
+test("a new report is empty, is not a report template and keeps the time frame", () => {
   const state = newReport(setEditMode(setPeriod(afterSave(withText()), "last30"), false));
 
   assert.equal(state.name, "Untitled report");
@@ -238,9 +238,9 @@ test("a new report is empty, is not a saved report and keeps the time frame", ()
   assert.equal(state.ai, null);
 });
 
-// --- saved reports ---
+// --- report templates ---
 
-/** A saved report as the page gets it from the service (see data/saved-reports.js). */
+/** A report template as the page gets it from the service (see data/saved-reports.js). */
 const savedAs = (state, id = "report-1") => ({ id, ...jsonCopy(reportOf(state)) });
 
 test("a report is saved as its setup, under its name without the spaces around it", () => {
@@ -262,7 +262,7 @@ test("what is only on the page is not saved: the selection, the mode and the gen
   assert.deepEqual(reportOf(state), reportOf(withReport()));
 });
 
-test("the saved reports of the realm are kept, and none is kept when they could not be read", () => {
+test("the report templates of the realm are kept, and none is kept when they could not be read", () => {
   const saved = [{ id: "report-1", name: "Weekly", updatedAt: NOW }];
 
   const known = setSavedReports(initialState(NOW), saved);
@@ -271,13 +271,13 @@ test("the saved reports of the realm are kept, and none is kept when they could 
   assert.equal(setSavedReports(known, null).saved, null);
 });
 
-/** Finished reports, as the service lists them: the PDFs that were made of a saved report. */
+/** Saved reports, as the service lists them: the PDFs that were made of a report template. */
 const FINISHED = [
   { id: "finished-2", name: "Irrigation report", periodId: "last7", asOf: NOW, createdAt: NOW, createdBy: "admin" },
   { id: "finished-1", name: "Irrigation", periodId: "last7", asOf: NOW - 1, createdAt: NOW - 1, createdBy: "admin" },
 ];
 
-test("a report that is not saved has no finished reports, and those of a saved report are read when it opens", () => {
+test("a report that is not saved has no saved reports, and those of a report template are read when it opens", () => {
   assert.deepEqual(initialState(NOW).finished, []);
 
   const opened = loadReport(initialState(NOW), savedAs(withReport()), NOW);
@@ -289,7 +289,7 @@ test("a report that is not saved has no finished reports, and those of a saved r
   assert.deepEqual(newReport(known).finished, []);
 });
 
-test("saving a report again keeps its finished reports, and saving it as a new report starts without any", () => {
+test("saving a report again keeps its saved reports, and saving it as a new report starts without any", () => {
   const open = setFinishedReports(loadReport(initialState(NOW), savedAs(withReport()), NOW), FINISHED);
 
   assert.equal(afterSave(setName(open, "Renamed")).finished, FINISHED);
@@ -308,7 +308,7 @@ test("a report that is saved is the report that is open from then on, and saving
   assert.equal(afterSave(saved, "report-2").reportId, "report-2");
 });
 
-test("opening a saved report shows its widgets and time frame, with no text and nothing selected", () => {
+test("opening a report template shows its widgets and time frame, with no text and nothing selected", () => {
   const report = savedAs(setPeriod(setName(withReport(), "Quarterly irrigation"), "lastQuarter"));
   const state = selectWidget(
     finishGenerating(startGenerating(removeWidget(withReport(), "irrigation-7")), TEXT),
@@ -327,7 +327,7 @@ test("opening a saved report shows its widgets and time frame, with no text and 
   assert.equal(opened.ai, null);
 });
 
-test("a saved report is made for the moment it is opened at, not for the one it was saved at", () => {
+test("a report template is made for the moment it is opened at, not for the one it was saved at", () => {
   const report = savedAs(setPeriod(withReport(), "last30"));
   const aMonthLater = NOW + 31 * 24 * 3_600_000;
 
@@ -558,7 +558,7 @@ test("blocks are approved, edited and removed; without blocks there is no text",
 
 // --- changes that are not saved ---
 
-/** A saved report that is open and was not changed since. */
+/** A report template that is open and was not changed since. */
 const opened = () => loadReport(initialState(NOW), savedAs(withReport()), NOW);
 
 test("a report has no unsaved changes while it is as it was opened or started: empty, new or opened", () => {

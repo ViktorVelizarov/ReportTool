@@ -4,10 +4,10 @@ import com.example.reportservice.web.ApiException;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * What the web interface sends to have the PDF of a saved report made and kept: the report as it is
- * on the page, which the page that is printed reads (see {@code model/exports.js} in the frontend).
- * The service checks what it keeps of it, and the template, whose data decides who may see the PDF;
- * the page that is printed checks the rest.
+ * What the web interface sends to have the PDF of a report template made and kept: the report as it
+ * is on the page, which the page that is printed reads (see {@code model/exports.js} in the
+ * frontend). The service checks what it keeps of it, and the template, whose data decides who may
+ * see the PDF; the page that is printed checks the rest.
  *
  * @param name the name of the report without the spaces around it, which is the title of the PDF;
  *     it may be empty, as the field of the name may be

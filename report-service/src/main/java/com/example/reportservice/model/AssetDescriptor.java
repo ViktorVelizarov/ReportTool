@@ -12,7 +12,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param colour hex colour without the {@code #}, e.g. {@code 4b5966}; left out of the JSON if the
  *     type has none
  */
-record AssetDescriptor(
+public record AssetDescriptor(
     String descriptorType,
     String name,
     @JsonInclude(JsonInclude.Include.NON_NULL) String icon,

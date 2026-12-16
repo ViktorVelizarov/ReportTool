@@ -14,11 +14,17 @@ dependencies {
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.21.5'
     implementation 'com.microsoft.playwright:playwright:1.65.1'
     implementation 'com.nimbusds:nimbus-jose-jwt:10.11'
+    implementation 'org.eclipse.angus:angus-mail:2.0.5'
+    implementation 'org.mnode.ical4j:ical4j:4.5.0'
     implementation 'org.slf4j:slf4j-api:2.0.17'
     runtimeOnly 'ch.qos.logback:logback-classic:1.5.18'
 
-    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation platform('org.junit:junit-bom:5.13.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
+    // a mail server in the tests; it brings Angus Mail again, in one jar with the API, which the service has already
+    testImplementation('com.icegreen:greenmail-junit5:2.1.17') {
+        exclude group: 'org.eclipse.angus', module: 'jakarta.mail'
+    }
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

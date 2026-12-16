@@ -51,7 +51,7 @@ RUN apt-get update \
 
 COPY --from=build /out/app/ ./
 
-# The service runs as a user of its own. The saved reports are kept in /app/data/reports (REPORTS_DIR is relative to
+# The service runs as a user of its own. The report templates are kept in /app/data/reports (REPORTS_DIR is relative to
 # /app): mount a volume at /app/data, or they go with the container.
 RUN useradd --create-home --shell /usr/sbin/nologin report-studio \
  && mkdir -p data/reports \

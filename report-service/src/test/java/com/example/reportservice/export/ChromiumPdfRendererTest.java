@@ -52,6 +52,8 @@ class ChromiumPdfRendererTest {
                 template: request.report.template.id,
                 print: matchMedia('print').matches,
                 search: location.search,
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                hour: new Date(Date.UTC(2026, 11, 1, 23, 30)).getHours(),
                 token: request.token ?? null
               }) };
             </script>""";
@@ -124,7 +126,7 @@ class ChromiumPdfRendererTest {
     Set<String> before = profiles();
 
     try (TestServer page = serving(TALL)) {
-      byte[] pdf = renderer(page, 30).render("master", 1280, REPORT, null);
+      byte[] pdf = renderer(page, 30).render("master", 1280, "UTC", REPORT, null);
 
       assertTrue(Pdfs.isPdf(pdf));
       assertEquals(3, Pdfs.pageCount(pdf), "2 pages if it were printed at its own size");
@@ -142,7 +144,7 @@ class ChromiumPdfRendererTest {
       ApiException e =
           assertThrows(
               ApiException.class,
-              () -> renderer(page, 30).render("manufacturer", 1000, REPORT, null));
+              () -> renderer(page, 30).render("manufacturer", 1000, "UTC", REPORT, null));
 
       assertEquals(502, e.status());
       String seen = e.getMessage();
@@ -170,15 +172,39 @@ class ChromiumPdfRendererTest {
       String withToken =
           assertThrows(
                   ApiException.class,
-                  () -> renderer(page, 30).render("master", 1280, REPORT, "user-token"))
+                  () -> renderer(page, 30).render("master", 1280, "UTC", REPORT, "user-token"))
               .getMessage();
       String without =
           assertThrows(
-                  ApiException.class, () -> renderer(page, 30).render("master", 1280, REPORT, null))
+                  ApiException.class,
+                  () -> renderer(page, 30).render("master", 1280, "UTC", REPORT, null))
               .getMessage();
 
       assertTrue(withToken.contains("\"token\":\"user-token\""), withToken);
       assertTrue(without.contains("\"token\":null"), without);
+    }
+  }
+
+  @Test
+  void opensThePageInTheTimeZoneOfTheReport() throws Exception {
+    assumeTrue(INSTALLED, NOT_INSTALLED);
+
+    try (TestServer page = serving(ECHO)) {
+      String amsterdam =
+          assertThrows(
+                  ApiException.class,
+                  () -> renderer(page, 30).render("master", 1280, "Europe/Amsterdam", REPORT, null))
+              .getMessage();
+      String utc =
+          assertThrows(
+                  ApiException.class,
+                  () -> renderer(page, 30).render("master", 1280, "UTC", REPORT, null))
+              .getMessage();
+
+      assertTrue(amsterdam.contains("\"timeZone\":\"Europe/Amsterdam\""), amsterdam);
+      assertTrue(amsterdam.contains("\"hour\":0"), "23:30 in UTC is 00:30 there: " + amsterdam);
+      assertTrue(utc.contains("\"timeZone\":\"UTC\""), utc);
+      assertTrue(utc.contains("\"hour\":23"), utc);
     }
   }
 
@@ -190,7 +216,8 @@ class ChromiumPdfRendererTest {
     try (TestServer page = serving(NEVER_DRAWN)) {
       ApiException e =
           assertThrows(
-              ApiException.class, () -> renderer(page, 5).render("master", 1280, REPORT, null));
+              ApiException.class,
+              () -> renderer(page, 5).render("master", 1280, "UTC", REPORT, null));
 
       assertEquals(502, e.status());
       assertTrue(e.getMessage().contains("not drawn in time"), e.getMessage());
@@ -220,7 +247,8 @@ class ChromiumPdfRendererTest {
                 temp));
 
     ApiException e =
-        assertThrows(ApiException.class, () -> renderer.render("master", 1280, REPORT, null));
+        assertThrows(
+            ApiException.class, () -> renderer.render("master", 1280, "UTC", REPORT, null));
 
     assertEquals(502, e.status());
     assertTrue(

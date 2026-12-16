@@ -24,31 +24,33 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * The endpoints of the saved reports: {@code GET /reports} and {@code GET /reports/{id}} for users
- * with the role {@code read:services}, and {@code POST /reports}, {@code PUT /reports/{id}} and
- * {@code DELETE /reports/{id}} for users with the role {@code write:services}. And of their
- * finished reports, the PDFs that were made of them and are kept with them: {@code GET
+ * The endpoints of the report templates: {@code GET /reports} and {@code GET /reports/{id}} for
+ * users with the role {@code read:services}, and {@code POST /reports}, {@code PUT /reports/{id}}
+ * and {@code DELETE /reports/{id}} for users with the role {@code write:services}. And of their
+ * saved reports, the PDFs that were made of them and are kept with them: {@code GET
  * /reports/{id}/finished} and {@code GET /reports/{id}/finished/{finishedId}} for users with the
  * role {@code read:services}, and {@code POST /reports/{id}/finished} for users with the role
  * {@code write:services}. They work on the reports of the realm of the {@code realm} query
  * parameter, or of the realm of the user if there is none, and keep them in a {@link ReportStore}
- * and a {@link FinishedReportStore}.
+ * and a {@link FinishedReportStore}. A report template that is removed takes its saved reports and
+ * the runs of its schedule ({@link RunStore}) with it.
  *
- * <p>The saved reports of a realm are shared by everyone who may use the realm, but a report is
+ * <p>The report templates of a realm are shared by everyone who may use the realm, but a report is
  * only there for a user who may read all the data that it shows ({@link ReportData}): the others do
  * not see it in the list, and cannot open, save over or delete it (404). A user may save a report
  * only when they may read all its data (403 otherwise). A super user may read every asset there is,
  * so every report is there for them, also one with an asset that was deleted, which they can then
  * mend or delete.
  *
- * <p>A finished report shows what its maker could read to everyone who opens it, so it is there for
- * a user who sees its saved report only when they may read all the data in it as well ({@link
+ * <p>A saved report shows what its maker could read to everyone who opens it, so it is there for a
+ * user who sees its report template only when they may read all the data in it as well ({@link
  * ReportData#shownInPdf}); a super user sees them all.
  */
 public final class ReportEndpoints {
 
   private final ReportStore store;
   private final FinishedReportStore finished;
+  private final RunStore runs;
   private final Clock clock;
   private final Function<User, ManagerApi> managerAs;
   private final PdfRenderer renderer;
@@ -65,6 +67,7 @@ public final class ReportEndpoints {
       throws IOException {
     this.store = new ReportStore(folder, clock);
     this.finished = new FinishedReportStore(folder);
+    this.runs = new RunStore(folder);
     this.clock = clock;
     this.managerAs = managerAs;
     this.renderer = renderer;
@@ -82,7 +85,7 @@ public final class ReportEndpoints {
   }
 
   /**
-   * {@code GET /reports?realm=}: the saved reports of the realm that are there for the user, by
+   * {@code GET /reports?realm=}: the report templates of the realm that are there for the user, by
    * name, each as {@code {id, name, updatedAt}}.
    */
   private Object list(Request request) throws IOException, InterruptedException {
@@ -102,15 +105,15 @@ public final class ReportEndpoints {
     return store.create(request.realm(), draft);
   }
 
-  /** {@code GET /reports/{id}?realm=}: the saved report with everything that was saved of it. */
+  /** {@code GET /reports/{id}?realm=}: the report template with everything that was saved of it. */
   private Object open(Request request) throws IOException, InterruptedException {
     return shownReport(request);
   }
 
   /**
-   * {@code PUT /reports/{id}?realm=}: saves the report in the body over the saved report with the
-   * ID, under the name the body gives it. Answers like {@code POST /reports}; an ID that the realm
-   * does not have is a 404.
+   * {@code PUT /reports/{id}?realm=}: saves the report in the body over the report template with
+   * the ID, under the name the body gives it. Answers like {@code POST /reports}; an ID that the
+   * realm does not have is a 404.
    */
   private Object replace(Request request) throws IOException, InterruptedException {
     SavedReport saved = shownReport(request);
@@ -120,22 +123,24 @@ public final class ReportEndpoints {
   }
 
   /**
-   * {@code DELETE /reports/{id}?realm=}: removes the saved report with the ID, whose name is then
-   * free again, and then its finished reports. The answer has no body; an ID that the realm does
-   * not have is a 404.
+   * {@code DELETE /reports/{id}?realm=}: removes the report template with the ID, whose name is
+   * then free again, and then its saved reports and the runs of its schedule. The answer has no
+   * body; an ID that the realm does not have is a 404.
    */
   private Object remove(Request request) throws IOException, InterruptedException {
     String realm = request.realm();
     String id = shownReport(request).id();
     store.delete(realm, id);
     finished.deleteAll(realm, id);
+    runs.deleteAll(realm, id);
     return new NoContent();
   }
 
   /**
-   * {@code GET /reports/{id}/finished?realm=}: the finished reports of the saved report that are
+   * {@code GET /reports/{id}/finished?realm=}: the saved reports of the report template that are
    * there for the user, newest first, each as {@code {id, name, periodId, asOf, createdAt,
-   * createdBy}}.
+   * createdBy, runId}}: {@code runId} names the run of the schedule that made it, and is null for a
+   * PDF that a user had made.
    */
   private Object listFinished(Request request) throws IOException, InterruptedException {
     List<FinishedReport> reports = finished.list(request.realm(), shownReport(request).id());
@@ -147,7 +152,7 @@ public final class ReportEndpoints {
 
   /**
    * {@code POST /reports/{id}/finished?realm=}: makes the PDF of the report in the body, as {@code
-   * POST /export/pdf} does, and keeps it as a finished report of the saved report with the ID. The
+   * POST /export/pdf} does, and keeps it as a saved report of the report template with the ID. The
    * body is the report as it is on the page, also when it has changes that are not saved, and the
    * answer is its PDF. A user may only keep a PDF whose data they may all read (403 otherwise).
    */
@@ -157,12 +162,13 @@ public final class ReportEndpoints {
     JsonNode body = request.jsonBody();
     PdfRequest report = PdfRequest.of(body);
     int width = PdfEndpoints.widthOf(body.get("width"));
+    String timeZone = PdfEndpoints.timeZoneOf(body.get("timeZone"));
     requireReadable(request, report.template());
     User user = request.user();
     Map<String, Set<String>> shows =
         ReportData.shownInPdf(managerAs.apply(user), realm, report.template());
 
-    byte[] pdf = renderer.render(realm, width, body, user.token());
+    byte[] pdf = renderer.render(realm, width, timeZone, body, user.token());
     finished.keep(
         realm,
         reportId,
@@ -173,33 +179,34 @@ public final class ReportEndpoints {
             report.asOf(),
             clock.millis(),
             user.name(),
+            null,
             shows),
         pdf);
-    // a saved report that was removed while its PDF was made takes the PDF with it
+    // a report template that was removed while its PDF was made takes the PDF with it
     if (store.find(realm, reportId).isEmpty()) {
       finished.deleteAll(realm, reportId);
-      throw new ApiException(404, "report not found");
+      throw new ApiException(404, "report template not found");
     }
     return new Binary("application/pdf", pdf);
   }
 
   /**
-   * {@code GET /reports/{id}/finished/{finishedId}?realm=}: the PDF of the finished report. One
-   * that the saved report does not have, or that is not there for the user, is a 404.
+   * {@code GET /reports/{id}/finished/{finishedId}?realm=}: the PDF of the saved report. One that
+   * the report template does not have, or that is not there for the user, is a 404.
    */
   private Object openFinished(Request request) throws IOException, InterruptedException {
     String realm = request.realm();
     String reportId = shownReport(request).id();
-    String id = request.path("finishedId", ReportStore.ID, "finished report id");
+    String id = request.path("finishedId", ReportStore.ID, "saved report id");
     FinishedReport report = finished.find(realm, reportId, id).orElse(null);
     if (report == null || !finishedShownTo(request, List.of(report)).test(report)) {
-      throw new ApiException(404, "finished report not found");
+      throw new ApiException(404, "saved report not found");
     }
     return new Binary("application/pdf", finished.pdf(realm, reportId, id));
   }
 
   /**
-   * The saved report with the ID of the path, when it is there for the user.
+   * The report template with the ID of the path, when it is there for the user.
    *
    * @throws ApiException 404 if the realm has no such report, or it is not there for the user
    */
@@ -207,7 +214,7 @@ public final class ReportEndpoints {
     SavedReport report =
         store.find(request.realm(), request.path("id", ReportStore.ID, "report id")).orElse(null);
     if (report == null || !shownTo(request, List.of(report)).test(report)) {
-      throw new ApiException(404, "report not found");
+      throw new ApiException(404, "report template not found");
     }
     return report;
   }
@@ -229,8 +236,8 @@ public final class ReportEndpoints {
   }
 
   /**
-   * Which of the finished reports are there for the user who asks: all of them for a super user,
-   * else those whose data they may all read.
+   * Which of the saved reports are there for the user who asks: all of them for a super user, else
+   * those whose data they may all read.
    */
   private Predicate<FinishedReport> finishedShownTo(Request request, List<FinishedReport> reports)
       throws IOException, InterruptedException {

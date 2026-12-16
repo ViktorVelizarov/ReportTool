@@ -1,6 +1,6 @@
 /**
- * The pages of a printed report: how much of a page the report may use, and where the parts of the report go so that a
- * page break never cuts one of them in two.
+ * The pages of a printed report: how much of a page the report may use, the order in which it is read, and where the
+ * parts of the report go so that a page break never cuts one of them in two.
  */
 
 const PX_PER_MM = 96 / 25.4;
@@ -18,6 +18,10 @@ export const PAGE_HEIGHT_PX = (210 - 2 * 10) * PX_PER_MM;
  */
 export const MIN_LAYOUT_WIDTH_PX = Math.ceil(PAGE_WIDTH_PX / 2);
 export const MAX_LAYOUT_WIDTH_PX = 4000;
+
+/** The widgets of a template in the order the report is read: from top to bottom, and from left to right. */
+export const readingOrder = (widgets) =>
+  [...widgets].sort((a, b) => a.gridItem.y - b.gridItem.y || a.gridItem.x - b.gridItem.x);
 
 const isAbove = (upper, lower) =>
   upper.bottom <= lower.top + EDGE_PX && upper.left < lower.right - EDGE_PX && upper.right > lower.left + EDGE_PX;

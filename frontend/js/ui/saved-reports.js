@@ -2,7 +2,7 @@
  * Saving the report that is open to the report service, opening a report that was saved, and deleting one, so that an
  * author finds their reports again later and can get rid of the ones they do not need. The service keeps them for the
  * realm; this module says what happened. It also warns the author about changes that are not saved before they are
- * lost, when another report is opened and when the page is left. And it lists the finished reports of the saved report
+ * lost, when another report is opened and when the page is left. And it lists the saved reports of the report template
  * that is open, the PDFs that were made of it, which can be downloaded again.
  */
 
@@ -44,31 +44,31 @@ function fail(message) {
   showToast(message, { tone: "error", durationMs: ERROR_MS });
 }
 
-/** Reads the saved reports of the realm into the state, where they stay null when the service cannot say. */
+/** Reads the report templates of the realm into the state, where they stay null when the service cannot say. */
 export async function readSaved(store) {
   let saved = null;
   try {
     saved = await SavedReports.list();
   } catch (error) {
     console.error(error);
-    fail(`The saved reports could not be read: ${error.message}`);
+    fail(`The report templates could not be read: ${error.message}`);
   }
   store.update((state) => setSavedReports(state, saved));
 }
 
-/** The finished reports of the saved report with the id, or null when the service cannot say (the author is told). */
+/** The saved reports of the report template with the id, or null when the service cannot say (the author is told). */
 async function finishedOf(id) {
   try {
     return await SavedReports.finished(id);
   } catch (error) {
     console.error(error);
-    fail(`The finished reports could not be read: ${error.message}`);
+    fail(`The saved reports could not be read: ${error.message}`);
     return null;
   }
 }
 
 /**
- * Reads the finished reports of the saved report with the id into the state, while it is the one that is open: by
+ * Reads the saved reports of the report template with the id into the state, while it is the one that is open: by
  * default the one that is open now.
  */
 export async function readFinished(store, id = store.get().reportId) {
@@ -78,8 +78,8 @@ export async function readFinished(store, id = store.get().reportId) {
 }
 
 /**
- * Saves the report over the saved report that is open, or as a new saved report when it is not one, or when the service
- * has no such report any more because it was removed.
+ * Saves the report over the report template that is open, or as a new report template when it is not one, or when the
+ * service has no such report any more because it was removed.
  */
 async function saveAsOpen(state, report) {
   if (!state.reportId) return SavedReports.add(report);
@@ -92,9 +92,9 @@ async function saveAsOpen(state, report) {
 }
 
 /**
- * Saves the report that is open: the saved report it was opened from or saved as before is replaced, and any other
- * report is added to the saved reports. Gives the { id, name, updatedAt } of the saved report; if it could not be saved
- * it gives null and the author has been told why.
+ * Saves the report that is open: the report template it was opened from or saved as before is replaced, and any other
+ * report is added to the report templates. Gives the { id, name, updatedAt } of the report template; if it could not be
+ * saved it gives null and the author has been told why.
  */
 export function persistReport(store) {
   return exclusively(async () => {
@@ -109,7 +109,7 @@ export function persistReport(store) {
       console.error(error);
       fail(
         error.status === 409
-          ? `A saved report is named “${report.name}” already. Give this report another name.`
+          ? `A report template is named “${report.name}” already. Give this report another name.`
           : `“${report.name}” could not be saved: ${error.message}`
       );
       return null;
@@ -126,16 +126,16 @@ export async function saveCurrent(store) {
 }
 
 /**
- * Deletes the saved report that is open, after the author confirmed it: the service no longer has it and the list no
+ * Deletes the report template that is open, after the author confirmed it: the service no longer has it and the list no
  * longer shows it, so it cannot be opened again, and a new report takes its place on the page. The service deletes its
- * finished reports with it. The saved report is shared by everyone who works in the realm, so the question says so. A
+ * saved reports with it. The report template is shared by everyone who works in the realm, so the question says so. A
  * report that the service does not have any more is as good as deleted.
  */
 export async function deleteCurrent(store) {
   const { reportId, saved, finished } = store.get();
   if (!reportId) return;
   const name = saved?.find((report) => report.id === reportId)?.name ?? reportOf(store.get()).name;
-  const withFinished = finished?.length === 0 ? "" : " and all its finished reports";
+  const withFinished = finished?.length === 0 ? "" : " and all its saved reports";
   const choice = await ask({
     title: "Are you sure?",
     text: `This will delete “${name}”${withFinished} permanently, for everyone who works in this realm.`,
@@ -160,7 +160,7 @@ export async function deleteCurrent(store) {
   });
 }
 
-/** Opens the saved report with the id, made for the moment that moment() gives, with its finished reports. */
+/** Opens the report template with the id, made for the moment that moment() gives, with its saved reports. */
 function openSaved(store, id, moment) {
   return exclusively(async () => {
     try {
@@ -175,35 +175,35 @@ function openSaved(store, id, moment) {
   });
 }
 
-/** The values of the select of saved reports that are not a saved report: starting a new one, and asking again. */
+/** The values in the select of report templates that are not one: starting a new report, and asking again. */
 const NEW_REPORT = "new-report";
 const READ_AGAIN = "read-again";
 
 /**
- * The items of the select of the saved reports: a new report, for a user who may make one, and the saved ones. When
+ * The items of the select of the report templates: a new report, for a user who may make one, and the saved ones. When
  * the service could not say which there are, the select offers to ask again.
  */
 export function savedReportItems(saved, mayWrite = true) {
   const reports =
     saved === null
-      ? [{ label: "Saved reports could not be read. Try again", value: READ_AGAIN }]
+      ? [{ label: "Report templates could not be read. Try again", value: READ_AGAIN }]
       : saved.map((report) => ({ label: report.name, value: report.id }));
   if (!mayWrite) return reports;
   return [{ label: "New report", value: NEW_REPORT }, ...(reports.length > 0 ? [{ component: "hr" }, ...reports] : [])];
 }
 
 /**
- * The items of the select of the finished reports of the saved report that is open, newest first. When the service
+ * The items of the select of the saved reports of the report template that is open, newest first. When the service
  * could not say which there are, the select offers to ask again.
  */
 export function finishedReportItems(finished) {
   return finished === null
-    ? [{ label: "Finished reports could not be read. Try again", value: READ_AGAIN }]
+    ? [{ label: "Saved reports could not be read. Try again", value: READ_AGAIN }]
     : finished.map((report) => ({ label: describeFinished(report), value: report.id }));
 }
 
 /**
- * Does what was chosen in the select of the finished reports: downloads the PDF of a finished report, under the name
+ * Does what was chosen in the select of the saved reports: downloads the PDF of a saved report, under the name
  * that it had when it was exported, or asks the service again which there are.
  */
 export async function chooseFinishedReport(store, value) {
@@ -233,8 +233,8 @@ async function settleUnsavedChanges(store) {
 }
 
 /**
- * Does what the author chose in the select of the saved reports. The report that is open is only replaced, by a saved
- * report or a new one, after the author dealt with its unsaved changes; it gives null when that was not done.
+ * Does what the author chose in the select of the report templates. The report that is open is only replaced, by a
+ * report template or a new one, after the author dealt with its unsaved changes; it gives null when that was not done.
  */
 export async function chooseSavedReport(store, value, moment) {
   if (value === READ_AGAIN) return readSaved(store);

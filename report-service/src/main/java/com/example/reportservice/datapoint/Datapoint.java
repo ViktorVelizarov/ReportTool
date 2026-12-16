@@ -8,4 +8,4 @@ import com.fasterxml.jackson.databind.JsonNode;
  * @param timestamp Unix milliseconds
  * @param value the value, whose JSON shape depends on the attribute type
  */
-record Datapoint(long timestamp, JsonNode value) {}
+public record Datapoint(long timestamp, JsonNode value) {}

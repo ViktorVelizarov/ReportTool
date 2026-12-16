@@ -8,8 +8,10 @@ import {
   PAGE_HEIGHT_PX,
   PAGE_WIDTH_PX,
   placeOnPages,
+  readingOrder,
   reserveAtEnd,
 } from "../js/model/pages.js";
+import { REPORT } from "./helpers/report.js";
 
 const PAGE = 100;
 
@@ -66,6 +68,21 @@ test("a part never goes to an earlier page than the one before it in reading ord
   ];
 
   assert.deepEqual(placeOnPages(boxes, PAGE), [0, 70, 60]);
+});
+
+test("the widgets of a template are read from top to bottom, and from left to right", () => {
+  const widget = (id, x, y) => ({ id, gridItem: { x, y } });
+  const widgets = [widget("c", 0, 5), widget("b", 8, 0), widget("a", 0, 0), widget("d", 4, 5)];
+
+  assert.deepEqual(
+    readingOrder(widgets).map(({ id }) => id),
+    ["a", "b", "c", "d"]
+  );
+  assert.equal(widgets[0].id, "c", "the template keeps its order");
+  assert.deepEqual(
+    readingOrder(REPORT.template.widgets).map(({ displayName }) => displayName),
+    ["Water flow", "Tank level", "Nutrients", "Salinity", "Soil temperature", "Irrigation", "Site plan"]
+  );
 });
 
 test("the parts are placed in reading order, whatever the order they are given in", () => {

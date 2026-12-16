@@ -10,5 +10,5 @@ import java.util.List;
  * @param attributeDescriptors the attributes that the assets of the type have, in the order of the
  *     model
  */
-record AssetTypeInfo(
+public record AssetTypeInfo(
     AssetDescriptor assetDescriptor, List<AttributeDescriptor> attributeDescriptors) {}

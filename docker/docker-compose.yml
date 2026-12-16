@@ -4,9 +4,9 @@
 # Manager can show it on its Services page at its own address.
 #
 # The services proxy, postgresql, keycloak and manager are those of docker-compose.yml of openremote/core (commit
-# 6de309d of 21 September 2026), apart from the parts marked "Report Studio". Run it from the root of the repository,
-# with the credentials of Report Studio's service user in docker/.env (see docker/.env.example and "Run in Docker" in
-# report-service/README.md):
+# 6de309d of 21 September 2026), apart from the parts marked "Report Studio"; report-studio and mailpit are added. Run
+# it from the root of the repository, with the credentials of Report Studio's service user in docker/.env (see
+# docker/.env.example and "Run in Docker" in report-service/README.md):
 #
 #   docker compose -p openremote -f docker/docker-compose.yml up -d --build
 #
@@ -17,7 +17,7 @@ volumes:
   proxy-data:
   manager-data:
   postgresql-data:
-  report-studio-data: # Report Studio: the saved reports
+  report-studio-data: # Report Studio: the report templates
 
 services:
   proxy:
@@ -129,5 +129,21 @@ services:
       AI_MODEL: ${AI_MODEL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-}
+      # The mail server that the reports of the schedules are emailed through, see "Email" in report-service/README.md:
+      # Mailpit below, which needs no login or encryption. An installation sets its own mail server here, with the
+      # manager's OR_EMAIL_ settings (see docker/README.md).
+      OR_EMAIL_HOST: mailpit
+      OR_EMAIL_PORT: 1025
+      OR_EMAIL_TLS: "false"
+      OR_EMAIL_FROM: Report Studio <report-studio@localhost>
     volumes:
       - report-studio-data:/app/data
+
+  # Report Studio: Mailpit, a mail server for testing, which sends no email on but keeps every one that it gets in an
+  # inbox at http://localhost:8025, so that the emails of the scheduled reports can be read without a real mail server.
+  # It keeps them in memory, so a restart empties the inbox.
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    restart: always
+    ports:
+      - "127.0.0.1:8025:8025" # the inbox, for this machine only

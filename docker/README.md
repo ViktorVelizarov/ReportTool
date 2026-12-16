@@ -10,7 +10,7 @@ Nothing has to be built: every release is a ready Docker image.
 browser ──https──► proxy ─┬─ /manager, /auth, ... ──► manager, keycloak, postgresql   (unchanged)
                           └─ /services/report-studio ──► report-studio                 (new container)
                                                            ├─ calls manager:8080 and keycloak:8080 in the stack
-                                                           └─ keeps the saved reports in its own volume
+                                                           └─ keeps templates and saved reports in its volume
 ```
 
 | What                    | Change                                                                                      |
@@ -38,8 +38,9 @@ super user:
 
 1. Log in to the manager as an admin of the `master` realm, open the realm `master`, then Users, Service users, and add
    one, for example `report-studio`.
-2. Give it the realm role `admin` (which makes it a super user) and the role `write:services` (which registering a
-   service needs). Save it, and copy its client ID and secret.
+2. Give it the realm role `admin` (which makes it a super user), the role `write:services` (which registering a
+   service needs) and the roles `read:services` and `read:assets` (with which it makes the reports of the schedules).
+   Save it, and copy its client ID and secret.
 
 ### 2. Put the settings in `.env`
 
@@ -55,6 +56,15 @@ REPORT_STUDIO_CLIENT_SECRET=<its secret>
 #AI_MODEL=<the name of the model at that API>
 #AI_API_KEY=<the key of a hosted API; a local one needs none>
 #AI_TIMEOUT_SECONDS=30
+
+# Optional: the mail server that the reports of the schedules are emailed through. These are the manager's own
+# settings: when they are here for the manager already, Report Studio uses the same mail server. Without OR_EMAIL_HOST
+# the reports are kept but not emailed.
+#OR_EMAIL_HOST=smtp.example.com
+#OR_EMAIL_PORT=587
+#OR_EMAIL_USER=<the user of the mail server>
+#OR_EMAIL_PASSWORD=<its password>
+#OR_EMAIL_FROM=Report Studio <reports@example.com>
 ```
 
 ### 3. Add the service and its volume to the compose file
@@ -82,6 +92,13 @@ report-studio:
     AI_MODEL: ${AI_MODEL:-}
     AI_API_KEY: ${AI_API_KEY:-}
     AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-}
+    OR_EMAIL_HOST: ${OR_EMAIL_HOST:-}
+    OR_EMAIL_PORT: ${OR_EMAIL_PORT:-}
+    OR_EMAIL_USER: ${OR_EMAIL_USER:-}
+    OR_EMAIL_PASSWORD: ${OR_EMAIL_PASSWORD:-}
+    OR_EMAIL_TLS: ${OR_EMAIL_TLS:-}
+    OR_EMAIL_PROTOCOL: ${OR_EMAIL_PROTOCOL:-}
+    OR_EMAIL_FROM: ${OR_EMAIL_FROM:-}
   volumes:
     - report-studio-data:/app/data
 ```
@@ -92,14 +109,15 @@ And add the volume under `volumes:` at the top of the file:
 report-studio-data:
 ```
 
-| Setting                            | What it is                                                                                                                                                |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OR_MANAGER`, `OR_KEYCLOAK`        | Where Report Studio reaches the manager and Keycloak: by their names inside the stack                                                                     |
-| `OR_REALM`, `OR_GLOBAL_SERVICE`    | The realm of the service user, and that Report Studio is a global service, shown on the Services page of every realm                                      |
-| `OR_CLIENT_ID`, `OR_CLIENT_SECRET` | The service user of step 1, from `.env`                                                                                                                   |
-| `SERVICE_URL`                      | The address that Report Studio registers with the manager: the manager's own host, then `/services/report-studio`. `OR_HOSTNAME` is the stack's host name |
-| `FRAME_ANCESTORS`                  | Other addresses that may show Report Studio in a frame; empty is right behind the proxy, where the manager is on the same address                         |
-| `AI_...`                           | The optional language model of step 2                                                                                                                     |
+| Setting                            | What it is                                                                                                                                                                                               |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OR_MANAGER`, `OR_KEYCLOAK`        | Where Report Studio reaches the manager and Keycloak: by their names inside the stack                                                                                                                    |
+| `OR_REALM`, `OR_GLOBAL_SERVICE`    | The realm of the service user, and that Report Studio is a global service, shown on the Services page of every realm                                                                                     |
+| `OR_CLIENT_ID`, `OR_CLIENT_SECRET` | The service user of step 1, from `.env`                                                                                                                                                                  |
+| `SERVICE_URL`                      | The address that Report Studio registers with the manager, and that the email to a report admin links to: the manager's own host, then `/services/report-studio`. `OR_HOSTNAME` is the stack's host name |
+| `FRAME_ANCESTORS`                  | Other addresses that may show Report Studio in a frame; empty is right behind the proxy, where the manager is on the same address                                                                        |
+| `AI_...`                           | The optional language model of step 2                                                                                                                                                                    |
+| `OR_EMAIL_...`                     | The optional mail server of step 2. An empty one takes the default of the manager: port 587, STARTTLS on, from `no-reply@localhost`                                                                      |
 
 Every other setting has a default that fits the stack; all of them are described under Configuration in the
 [service's README](../report-service/README.md#configuration).
@@ -131,14 +149,15 @@ own, add the two parts marked "Report Studio" to that configuration instead.
 docker compose -p openremote up -d
 ```
 
-Docker Compose pulls the image (about 1.3 GB the first time, mostly the browser that makes the PDFs), starts Report Studio and starts the proxy again with its new configuration. The
-manager, Keycloak and PostgreSQL keep running.
+Docker Compose pulls the image (about 1.3 GB the first time, mostly the browser that makes the PDFs), starts Report
+Studio and starts the proxy again with its new configuration. The manager, Keycloak and PostgreSQL keep running.
 
 ### 6. Check that it works
 
 1. `docker compose -p openremote ps report-studio` shows it `healthy` within a minute.
 2. Its log, `docker compose -p openremote logs report-studio`, says
-   `Registered report-service instanceId=... realm=master global=true`, and whether AI text is set up.
+   `Registered report-service instanceId=... realm=master global=true`, whether AI text and email are set up, and
+   `Checking the schedules of the report templates every minute`.
 3. In the manager, choose a realm and open Services: Report Studio is in the list. It opens with the login of the
    manager, so it does not ask for one.
 
@@ -147,24 +166,63 @@ reports, and `write:services` (in Write) to save and delete them and to have tex
 
 ## Upgrade, and go back
 
-Change the version in `image:`, look in the [changelog](../CHANGELOG.md) for new settings, and run:
+Back up the volume first (see [Back up and restore](#back-up-and-restore)). Change the version in `image:`, look in
+the [changelog](../CHANGELOG.md) for new settings and roles of the service user, and run:
 
 ```
 docker compose -p openremote pull report-studio
 docker compose -p openremote up -d report-studio
 ```
 
-Going back works the same way, with the earlier version. The saved reports stay in the volume `report-studio-data`
+Going back works the same way, with the earlier version. The report templates stay in the volume `report-studio-data`
 through both. When a release changes `haproxy.cfg`, its changelog says so.
+
+## Back up and restore
+
+Everything that Report Studio keeps is in its volume, `openremote_report-studio-data`: the report templates, their
+saved reports (the PDFs) and the runs of the schedules, with the reports that wait for their AI text to be checked. It
+is not in the manager's PostgreSQL database, so a backup of the stack's database does not have it: back up this volume
+as well, at least before every upgrade. The settings are not in the volume: keep `.env` and the compose file with the
+stack's own files (`.env` has the secret of the service user and the key of the model).
+
+A backup is one compressed file in the folder of the compose file. Report Studio is stopped for the few seconds that it
+takes, so that no schedule or save changes the files halfway; a schedule whose time passes meanwhile makes its report
+as soon as Report Studio is back.
+
+```
+docker compose -p openremote stop report-studio
+docker compose -p openremote run --rm --no-deps --user root -v "${PWD}:/backup" --entrypoint tar report-studio czf /backup/report-studio-backup.tar.gz -C /app/data .
+docker compose -p openremote start report-studio
+```
+
+The commands use the image and the volume of the service in the compose file, so they need nothing else; as `root`
+they may write to the folder, and the files keep their owner in the backup. Put the date in the name of the file when
+you keep several, and keep a copy off the server.
+
+To restore a backup, put its file in the folder of the compose file as `report-studio-backup.tar.gz` and run the
+commands below. They replace everything in the volume with the backup. This also works on a new server, or after the
+volume was removed: Docker Compose makes the volume again.
+
+```
+docker compose -p openremote stop report-studio
+docker compose -p openremote run --rm --no-deps --user root -v "${PWD}:/backup" --entrypoint sh report-studio -c "find /app/data -mindepth 1 -delete && tar xzf /backup/report-studio-backup.tar.gz -C /app/data"
+docker compose -p openremote start report-studio
+```
+
+What changed after the backup is lost. A schedule whose latest time came after the backup makes the report of that
+time again when Report Studio starts, so its recipients (or its report admin) may get it twice.
 
 ## Remove it
 
 Take the service `report-studio` out of the compose file, give the proxy back its own configuration (remove the volume
-and `HAPROXY_CONFIG` of step 4), and run `docker compose -p openremote up -d --remove-orphans`. The saved reports stay
-in the volume until `docker volume rm openremote_report-studio-data`. The service user can be deleted in the manager.
+and `HAPROXY_CONFIG` of step 4), and run `docker compose -p openremote up -d --remove-orphans`. The report templates
+stay in the volume until `docker volume rm openremote_report-studio-data`: [back it up](#back-up-and-restore) first if
+you may want them again. The service user can be deleted in the
+manager.
 
 ## Building from the source
 
 To build the image yourself instead, for example to try a change: `docker-compose.yml` in this folder is
 OpenRemote's stack with Report Studio added that builds the image from the source, see Run in Docker in the
-[service's README](../report-service/README.md#run-in-docker).
+[service's README](../report-service/README.md#run-in-docker). It also has Mailpit, a mail server for testing that
+keeps the emails of the scheduled reports in an inbox at `http://localhost:8025` instead of sending them.

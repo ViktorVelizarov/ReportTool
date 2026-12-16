@@ -1,7 +1,7 @@
 package com.example.reportservice.report;
 
 /**
- * A saved report as the list of saved reports shows it.
+ * A report template as the list of report templates shows it.
  *
  * @param id the ID that the store gave the report when it was first saved
  * @param name the name the report is saved under

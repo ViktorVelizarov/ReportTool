@@ -1,6 +1,6 @@
 /**
- * The bar above the report: its name, editing or previewing, the time frame, the saved reports and the finished reports
- * of the one that is open, text and export.
+ * The bar above the report: its name, editing or previewing, the time frame, the report templates and the saved reports
+ * of the one that is open, the scheduled reports that wait for approval, text and export.
  */
 
 import { AiService } from "../data/ai-service.js";
@@ -9,24 +9,13 @@ import { h, onChange, replaceChildren } from "../dom.js";
 import "../kit/inputs.js";
 import { exportFileName, pdfRequest } from "../model/exports.js";
 import { plural } from "../model/format.js";
-import { SWITCHES } from "../model/instructions.js";
 import { PERIODS } from "../model/periods.js";
-import { craftPrompt, promptMessages, textOfAnswer } from "../model/prompt.js";
+import { runIdOf } from "../model/review.js";
 import { describeSchedule } from "../model/schedule.js";
-import {
-  approveAllBlocks,
-  countApproved,
-  countDrafts,
-  failGenerating,
-  finishGenerating,
-  setEditMode,
-  setInstructions,
-  setName,
-  setPeriod,
-  startGenerating,
-} from "../state.js";
+import { approveAllBlocks, countApproved, countDrafts, setEditMode, setName, setPeriod } from "../state.js";
 import { ask } from "./dialog.js";
 import { downloadPdf } from "./export.js";
+import { generate } from "./generate.js";
 import { icon } from "./icons.js";
 import { openInstructions } from "./instructions.js";
 import { previewWidth } from "./paper.js";
@@ -40,59 +29,14 @@ import {
   savedReportItems,
 } from "./saved-reports.js";
 import { openSchedule } from "./schedule.js";
-import { showToast } from "./toast.js";
-
-/** How long the message stays that says why the text could not be written: long enough to read the reason. */
-const FAILURE_MS = 10_000;
-
-/** Why something failed, to go after a colon: the message of the error, which the service words for the author. */
-const reasonOf = (error) => error.message.replace(/^The /, "the ");
-
-/**
- * Writes the prompt to the console of the browser, as it is sent, so that the author can see what the model is given:
- * a collapsed group with the switches of the instructions and the two messages.
- */
-function logPrompt({ system, user }, instructions) {
-  const { model, host } = AiService.status;
-  console.groupCollapsed(`Prompt sent to the AI model ${model} at ${host} (${system.length + user.length} characters)`);
-  console.info(
-    `SWITCHES\n\n${SWITCHES.map(({ id, label }) => `${label}: ${instructions[id] ? "on" : "off"}`).join("\n")}`
-  );
-  console.info(`SYSTEM MESSAGE\n\n${system}`);
-  console.info(`USER MESSAGE\n\n${user}`);
-  console.groupEnd();
-}
-
-/**
- * Has the model write the text for the figures of the report, after the author instructed the AI; the author reviews
- * it. The prompt is made here and sent through the report service. When the text cannot be written, a message says
- * why, and the report is as it was: with the text that it had, and with the answers of the author, to try again.
- */
-async function generate(store, { instructions, report }) {
-  store.update((state) => startGenerating(setInstructions(state, instructions)));
-  const { run } = store.get().ai;
-  try {
-    const prompt = promptMessages(craftPrompt(report, instructions));
-    logPrompt(prompt, store.get().instructions);
-    const answer = await AiService.write({ ...prompt, descriptions: report.widgets.length });
-    store.update((state) => finishGenerating(state, run, textOfAnswer(answer, report)));
-  } catch (error) {
-    console.error(error);
-    const writing = store.get();
-    store.update((state) => failGenerating(state, run));
-    // nothing is said about a run that was no longer writing: the report changed, so its text was not wanted any more
-    if (store.get() !== writing) {
-      showToast(`The text could not be written: ${reasonOf(error)}.`, { tone: "error", durationMs: FAILURE_MS });
-    }
-  }
-}
+import { waitingRunsMenu } from "./waiting-runs.js";
 
 /** Whether the service is making a PDF, which the page asks for one at a time. */
 let makingPdf = false;
 
 /**
  * Exports the report as a PDF; changed() is called when the service starts and when it stops making it. The PDF of a
- * saved report is kept with it as one of its finished reports, also when the report has changes that are not saved.
+ * report template is kept with it as one of its saved reports, also when the report has changes that are not saved.
  * That of a report that is not saved, or of a user who may only look at the reports, is only downloaded.
  */
 async function exportPdf(store, changed) {
@@ -140,7 +84,7 @@ function libraryButton(props) {
   return { button, tip: h("span", { class: "tip" }, button) };
 }
 
-/** moment() gives the moment that a saved report is made for when it is opened. */
+/** moment() gives the moment that a report template is made for when it is opened. */
 export function mountToolbar(root, store, moment) {
   // The field of OpenRemote's library, as the name of an asset is edited in the manager: the label above a filled field
   const name = h("or-vaadin-text-field", {
@@ -162,12 +106,12 @@ export function mountToolbar(root, store, moment) {
   periodSelect.items = PERIODS.map((period) => ({ label: period.label, value: period.id }));
   const savedSelect = h("or-vaadin-select", {
     class: "toolbar-select",
-    label: "Saved reports",
+    label: "Report templates",
     placeholder: "View list",
   });
-  // The PDFs that were made of the saved report that is open, to download again; with the explanation as the title of
-  // a span around it, as a disabled select does not show a title itself
-  const finishedSelect = h("or-vaadin-select", { class: "toolbar-select", label: "Finished reports" });
+  // The PDFs that were made of the report template that is open, to download again; with the explanation as the title
+  // of a span around it, as a disabled select does not show a title itself
+  const finishedSelect = h("or-vaadin-select", { class: "toolbar-select", label: "Saved reports" });
   const finishedTip = h("span", { class: "tip" }, finishedSelect);
   // Save and Delete are only an icon, as the manager's own buttons for saving and deleting are, so that the bar fits in
   // one row: what they do is their label for a screen reader, and their title
@@ -186,7 +130,7 @@ export function mountToolbar(root, store, moment) {
   const { button: scheduleButton, tip: scheduleTip } = libraryButton({ onclick: () => openSchedule(store) });
   const { button: generateButton, tip: generateTip } = libraryButton({
     theme: "primary",
-    onclick: () => openInstructions(store, (input) => generate(store, input)),
+    onclick: () => openInstructions(store, (instructions) => generate(store, instructions)),
   });
   const { button: exportButton, tip: exportTip } = libraryButton({
     onclick: () => exportPdf(store, () => drawExport(store.get())),
@@ -196,6 +140,9 @@ export function mountToolbar(root, store, moment) {
   // model there is no text to generate, so that button is not there either
   const writer = !store.get().readOnly;
   name.readonly = !writer;
+  // Only they can check a scheduled report that waits for approval, so only they get the button of those; not while
+  // they check one, which the notice under the toolbar is about (ui/run-review.js)
+  const waiting = writer && !runIdOf(location) && waitingRunsMenu();
   replaceChildren(
     root,
     name,
@@ -203,13 +150,13 @@ export function mountToolbar(root, store, moment) {
     h(
       "div",
       { class: "toolbar-actions" },
-      writer && [saveTip, deleteTip, scheduleTip, AiService.status.available && generateTip],
+      writer && [saveTip, deleteTip, scheduleTip, waiting, AiService.status.available && generateTip],
       exportTip
     )
   );
 
-  // The select of the saved reports shows the saved report that is open; what is chosen is done, and then it shows
-  // again what is open, also when nothing could be done
+  // The select of the report templates shows the report template that is open; what is chosen is done, and then it
+  // shows again what is open, also when nothing could be done
   const showSaved = (state) => {
     savedSelect.items = savedReportItems(state.saved, writer);
     savedSelect.value = state.reportId ?? "";
@@ -219,7 +166,7 @@ export function mountToolbar(root, store, moment) {
     showSaved(store.get());
   });
 
-  // The select of the finished reports downloads the one that is chosen, and then shows its placeholder again
+  // The select of the saved reports downloads the one that is chosen, and then shows its placeholder again
   finishedSelect.addEventListener("change", async () => {
     const chosen = finishedSelect.value;
     finishedSelect.value = "";
@@ -237,7 +184,7 @@ export function mountToolbar(root, store, moment) {
     finishedSelect.disabled = none;
     finishedSelect.placeholder = none ? "None yet" : "View list";
     finishedTip.title = !reportId
-      ? "Only a saved report has finished reports"
+      ? "Only a report template has saved reports"
       : none
         ? writer
           ? "Every PDF that you export of this report is kept here"
@@ -265,12 +212,17 @@ export function mountToolbar(root, store, moment) {
     const empty = state.template.widgets.length === 0;
     const scheduled = scheduleOf(state);
     saveButton.disabled = empty;
-    saveTip.title = empty ? "Add at least one widget first" : "Save the report (Ctrl+S)";
+    saveTip.title = empty ? "Add at least one widget first" : "Save the report template (Ctrl+S)";
     deleteButton.disabled = !state.reportId;
-    deleteTip.title = state.reportId ? "Delete this saved report" : "Only a saved report can be deleted";
-    scheduleButton.disabled = empty;
+    deleteTip.title = state.reportId ? "Delete this report template" : "Only a report template can be deleted";
+    // a schedule is kept with a report template, which the service runs it from, so a report is saved once first
+    scheduleButton.disabled = empty || !state.reportId;
     scheduleButton.setAttribute("theme", scheduled ? "success" : "");
-    scheduleTip.title = empty ? "Add at least one widget first" : scheduled || "Send this report automatically";
+    scheduleTip.title = empty
+      ? "Add at least one widget first"
+      : !state.reportId
+        ? "Save the report template first"
+        : scheduled || "Send this report automatically";
     replaceChildren(scheduleButton, icon("calendar-clock", 18, "prefix"), scheduled ? "Scheduled" : "Schedule");
     generateButton.disabled = empty || status === "loading";
     generateTip.title = empty

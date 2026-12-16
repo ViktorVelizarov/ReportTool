@@ -1,28 +1,25 @@
 /**
  * The dialog in which the author instructs the AI before it writes: what the report shows and what to look out for,
  * and with two switches which figures the AI is given besides what the widgets show. The answers and the switches go
- * into the prompt with the figures of the report, which are read while the author writes. The dialog says which model
- * the prompt is sent to, and where that model is.
+ * with the report to the report service, which puts them into the prompt with the figures of the report. The dialog
+ * says which model the prompt is sent to, and where that model is.
  */
 
 import { AiService } from "../data/ai-service.js";
 import { h } from "../dom.js";
 import "../kit/inputs.js";
 import { instructionsComplete, MAX_LENGTH, QUESTIONS, SWITCHES } from "../model/instructions.js";
-import { buildReport } from "../model/report.js";
 import { icon } from "./icons.js";
 
 /**
  * Opens the dialog for the report that is open. When the author asks the AI to write, the dialog closes and
- * onGenerate({ instructions, report }) is called, with report having the figures of the report.
+ * onGenerate(instructions) is called with the answers and the switches.
  */
 export function openInstructions(store, onGenerate) {
   const state = store.get();
   const replaces = state.ai?.status === "ready";
   const { model, host } = AiService.status;
   const draft = { ...state.instructions };
-  let report = null; // the figures of the report, once they are read
-  let failed = false;
 
   // --- The questions, each in a card ---
   const answers = QUESTIONS.map(({ id, label, hint, placeholder }) =>
@@ -64,13 +61,6 @@ export function openInstructions(store, onGenerate) {
     )
   );
 
-  // --- Shown when the figures of the report cannot be read ---
-  const failure = h(
-    "p",
-    { class: "dialog-error", role: "alert", hidden: true },
-    "The figures of the report could not be read. Close this window and try again."
-  );
-
   // --- The dialog ---
   // A disabled button does not react to the pointer, so why it is disabled is the title of the element around it
   const generateButton = h(
@@ -106,7 +96,6 @@ export function openInstructions(store, onGenerate) {
       ),
       answers,
       switches,
-      failure,
       h(
         "p",
         { class: "dialog-text" },
@@ -124,13 +113,10 @@ export function openInstructions(store, onGenerate) {
 
   /** Why the AI cannot be asked yet, or null. */
   function problem() {
-    if (failed) return "The figures of the report could not be read.";
-    if (!report) return "The figures of the report are being read.";
     return instructionsComplete(draft) ? null : "Answer both questions first.";
   }
 
   function refresh() {
-    failure.hidden = !failed;
     const blocked = problem();
     generateButton.disabled = blocked !== null;
     generateTip.title = blocked ?? "";
@@ -139,23 +125,11 @@ export function openInstructions(store, onGenerate) {
   function generate() {
     if (problem() !== null) return;
     dialog.close();
-    onGenerate({ instructions: draft, report });
+    onGenerate(draft);
   }
 
   dialog.addEventListener("closed", () => dialog.remove());
   refresh();
   document.body.append(dialog);
   dialog.open();
-
-  buildReport(state).then(
-    (figures) => {
-      report = figures;
-      refresh();
-    },
-    (error) => {
-      console.error(error);
-      failed = true;
-      refresh();
-    }
-  );
 }

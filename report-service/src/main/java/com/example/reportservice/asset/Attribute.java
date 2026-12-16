@@ -14,5 +14,5 @@ import java.util.Map;
  * @param meta meta items by name, e.g. {@code units} or {@code storeDataPoints}; each has its own
  *     JSON shape
  */
-record Attribute(
+public record Attribute(
     String name, String type, JsonNode value, Long timestamp, Map<String, JsonNode> meta) {}

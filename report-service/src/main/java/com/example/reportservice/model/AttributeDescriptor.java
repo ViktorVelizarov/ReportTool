@@ -12,5 +12,5 @@ import java.util.List;
  * @param units the units of the value as OpenRemote names them, in parts, e.g. {@code ["litre",
  *     "per", "hour"]}; left out of the JSON if the value has no units
  */
-record AttributeDescriptor(
+public record AttributeDescriptor(
     String name, String type, @JsonInclude(JsonInclude.Include.NON_NULL) List<String> units) {}

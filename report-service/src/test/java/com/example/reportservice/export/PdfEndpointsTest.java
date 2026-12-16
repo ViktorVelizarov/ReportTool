@@ -25,6 +25,7 @@ class PdfEndpointsTest {
 
   private final List<String> realms = new ArrayList<>();
   private final List<Integer> widths = new ArrayList<>();
+  private final List<String> timeZones = new ArrayList<>();
   private final List<JsonNode> reports = new ArrayList<>();
   private final List<String> tokens = new ArrayList<>();
   private TestServer server;
@@ -39,9 +40,11 @@ class PdfEndpointsTest {
     server.close();
   }
 
-  private byte[] recording(String realm, int width, JsonNode report, String token) {
+  private byte[] recording(
+      String realm, int width, String timeZone, JsonNode report, String token) {
     realms.add(realm);
     widths.add(width);
+    timeZones.add(timeZone);
     reports.add(report);
     tokens.add(token);
     return PDF;
@@ -144,6 +147,32 @@ class PdfEndpointsTest {
   }
 
   @Test
+  void makesTheReportInTheTimeZoneOfItsAuthorOrElseInUtc() throws Exception {
+    for (String zone : List.of("Europe/Amsterdam", "America/Argentina/Buenos_Aires", "UTC")) {
+      server.postForBytes("/export/pdf", "{\"timeZone\":\"" + zone + "\"}");
+    }
+    server.postForBytes("/export/pdf", "{\"timeZone\":null}");
+    server.postForBytes("/export/pdf", "{\"name\":\"Weekly\"}");
+
+    assertEquals(
+        List.of("Europe/Amsterdam", "America/Argentina/Buenos_Aires", "UTC", "UTC", "UTC"),
+        timeZones);
+  }
+
+  @Test
+  void rejectsATimeZoneThatABrowserDoesNotHave() throws Exception {
+    for (String zone :
+        List.of(
+            "\"\"", "\"Mars/Olympus\"", "\"+01:00\"", "\"UTC+1\"", "\"europe/amsterdam\"", "1")) {
+      HttpResponse<String> response = server.post("/export/pdf", "{\"timeZone\":" + zone + "}");
+
+      assertEquals(400, response.statusCode(), zone);
+      assertEquals("invalid timeZone", json(response).get("error").asText(), zone);
+    }
+    assertTrue(timeZones.isEmpty());
+  }
+
+  @Test
   void rejectsABodyThatIsNotAJsonObject() throws Exception {
     HttpResponse<String> response = server.post("/export/pdf", "[]");
 
@@ -163,7 +192,7 @@ class PdfEndpointsTest {
   void passesOnWhyThePdfCouldNotBeMade() throws Exception {
     try (TestServer failing =
         serving(
-            (realm, width, report, token) -> {
+            (realm, width, timeZone, report, token) -> {
               throw new ApiException(502, "The PDF could not be made: the browser stopped");
             })) {
       HttpResponse<String> response = failing.post("/export/pdf", "{}");

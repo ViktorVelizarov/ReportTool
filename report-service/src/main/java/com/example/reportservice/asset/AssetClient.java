@@ -20,11 +20,11 @@ import java.util.Optional;
  * assets that are linked to them, with only the attributes that restricted users may read. {@code
  * realm} must be a valid realm name.
  */
-final class AssetClient {
+public final class AssetClient {
 
   private final ManagerApi manager;
 
-  AssetClient(ManagerApi manager) {
+  public AssetClient(ManagerApi manager) {
     this.manager = manager;
   }
 
@@ -36,7 +36,7 @@ final class AssetClient {
    * @param limit maximum number of assets, 0 for no limit
    * @param offset number of assets to skip
    */
-  List<Asset> list(String realm, String type, List<String> attributes, int limit, int offset)
+  public List<Asset> list(String realm, String type, List<String> attributes, int limit, int offset)
       throws IOException, InterruptedException {
     ObjectNode query = query(realm, type);
     if (attributes != null) {
@@ -64,7 +64,8 @@ final class AssetClient {
    * realm to any other user, and to a restricted user an asset that is not linked to them, which is
    * no asset for them either. {@code assetId} must be a valid asset ID.
    */
-  Optional<Asset> get(String realm, String assetId) throws IOException, InterruptedException {
+  public Optional<Asset> get(String realm, String assetId)
+      throws IOException, InterruptedException {
     try {
       JsonNode asset = manager.request("GET", "/asset/" + assetId, null);
       return Optional.of(ManagerClient.convert(asset, new TypeReference<Asset>() {}))

@@ -3,11 +3,13 @@ package com.example.reportservice.report;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.reportservice.json.Json;
 import com.example.reportservice.web.ApiException;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +26,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -82,6 +86,22 @@ class ReportStoreTest {
     return ReportDraft.of(Json.read(body.getBytes(StandardCharsets.UTF_8)));
   }
 
+  /** A report with a schedule of every Monday at 08:00 in Amsterdam, which is changed first. */
+  private static ReportDraft scheduled(Consumer<ObjectNode> change) throws IOException {
+    ObjectNode body =
+        (ObjectNode)
+            Json.read(
+                """
+                {"name":"Weekly","periodId":"last7","template":{"widgets":[]},
+                 "schedule":{"enabled":true,
+                  "event":{"start":1797231600000,"end":1797235200000,"recurrence":"FREQ=WEEKLY;BYDAY=MO"},
+                  "timeZone":"Europe/Amsterdam","width":1280,"aiText":false,"admin":"",
+                  "recipients":["ops@example.com"],"subject":"{report}","message":""}}"""
+                    .getBytes(StandardCharsets.UTF_8));
+    change.accept((ObjectNode) body.get("schedule"));
+    return ReportDraft.of(body);
+  }
+
   private static List<String> names(List<SavedReport> reports) {
     return reports.stream().map(SavedReport::name).toList();
   }
@@ -121,7 +141,7 @@ class ReportStoreTest {
 
     IOException e = assertThrows(IOException.class, () -> new ReportStore(file, clock));
 
-    assertTrue(e.getMessage().contains("for the saved reports"), e.getMessage());
+    assertTrue(e.getMessage().contains("for the report templates"), e.getMessage());
   }
 
   @Test
@@ -205,7 +225,7 @@ class ReportStoreTest {
             ApiException.class, () -> store.delete("manufacturer", UUID.randomUUID().toString()));
 
     assertEquals(404, gone.status());
-    assertEquals("report not found", gone.getMessage());
+    assertEquals("report template not found", gone.getMessage());
     assertEquals(404, unknown.status());
   }
 
@@ -351,5 +371,45 @@ class ReportStoreTest {
         Files.readString(root.resolve("manufacturer").resolve(saved.id() + ".json"))
             .contains(UNICODE_NAME),
         "the file is UTF-8");
+  }
+
+  @Test
+  void listsTheRealmsThatHaveAFolder() throws Exception {
+    assertEquals(List.of(), store.realms());
+    store.create("smartcity", draft("Weekly"));
+    store.create("manufacturer", draft("Weekly"));
+    Files.createDirectories(root.resolve("not a realm"));
+    Files.writeString(root.resolve("building"), "a file, not a folder");
+
+    assertEquals(List.of("manufacturer", "smartcity"), store.realms().stream().sorted().toList());
+  }
+
+  @Test
+  void notesSinceWhenTheScheduleOfAReportHasItsMoments() throws Exception {
+    String id = store.create("manufacturer", scheduled(s -> {})).id();
+    String plain = store.create("manufacturer", draft("Plain")).id();
+    LongSupplier since = () -> store.find("manufacturer", id).orElseThrow().scheduledSince();
+
+    assertEquals(1_000, since.getAsLong(), "a new schedule: from when it was saved");
+    assertNull(store.find("manufacturer", plain).orElseThrow().scheduledSince());
+
+    clock.millis = 2_000;
+    store.update(
+        "manufacturer", id, scheduled(s -> s.putArray("recipients").add("other@example.com")));
+    assertEquals(1_000, since.getAsLong(), "to whom it is sent does not move its moments");
+
+    clock.millis = 3_000;
+    store.update("manufacturer", id, scheduled(s -> s.put("timeZone", "Europe/London")));
+    assertEquals(3_000, since.getAsLong(), "another time zone");
+
+    clock.millis = 4_000;
+    store.update("manufacturer", id, scheduled(s -> s.put("enabled", false)));
+    clock.millis = 5_000;
+    store.update("manufacturer", id, scheduled(s -> s.put("timeZone", "Europe/London")));
+    assertEquals(5_000, since.getAsLong(), "switched on again: not for the moments while paused");
+
+    clock.millis = 6_000;
+    store.update("manufacturer", id, draft("Weekly"));
+    assertNull(store.find("manufacturer", id).orElseThrow().scheduledSince(), "no schedule");
   }
 }

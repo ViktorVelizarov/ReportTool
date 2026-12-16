@@ -4,15 +4,17 @@ import { test } from "node:test";
 import { HOUR } from "../js/model/time.js";
 import {
   addRecipients,
-  availableFormats,
+  aiTextProblem,
   chosenEvent,
   defaultEvent,
   describeDelivery,
   describeSchedule,
   fillPlaceholders,
+  MAX_RECIPIENTS,
   newSchedule,
   nextRuns,
   PLACEHOLDERS,
+  savedSchedule,
   scheduleProblem,
 } from "../js/model/schedule.js";
 
@@ -31,7 +33,7 @@ const once = (start) => ({ ...newSchedule(NOW), event: { start: Date.parse(start
 /** The runs as 'YYYY-MM-DD HH:MM' in UTC, which is the time zone of these tests. */
 const stamps = (runs) => runs.map((run) => run.toISOString().slice(0, 16).replace("T", " "));
 
-test("a new schedule is on, every Monday at 08:00 from tomorrow, for a PDF, with no admin or recipients", () => {
+test("a new schedule is on, every Monday at 08:00 from tomorrow, with no AI text, admin or recipients", () => {
   assert.deepEqual(newSchedule(NOW), {
     enabled: true,
     event: {
@@ -39,12 +41,13 @@ test("a new schedule is on, every Monday at 08:00 from tomorrow, for a PDF, with
       end: Date.parse("2026-10-05T09:00:00Z"),
       recurrence: "FREQ=WEEKLY;BYDAY=MO",
     },
+    aiText: false,
     admin: "",
     recipients: [],
     subject: "{report}: {period}",
     message: "Hello,\n\nattached is the {report} for {period}.\n\nThis email was sent automatically by Report Studio.",
-    formats: ["pdf"],
   });
+  assert.equal(newSchedule(NOW, { aiText: true }).aiText, true);
   assert.notEqual(newSchedule().recipients, newSchedule().recipients, "every schedule has lists of its own");
   assert.notEqual(newSchedule().event, newSchedule().event);
 });
@@ -211,23 +214,34 @@ test("the times of a schedule are those of the wall clock, also when summer time
   }
 });
 
-test("the formats of a report depend on its widgets: a PDF always, a CSV or PNG when a widget gives one", () => {
-  const widgets = (types) => types.map((widgetTypeId) => ({ widgetTypeId }));
-
-  assert.deepEqual(availableFormats(widgets(["kpi", "image"])), ["pdf"]);
-  assert.deepEqual(availableFormats(widgets(["table"])), ["pdf", "csv"]);
-  assert.deepEqual(availableFormats(widgets(["gauge", "table", "linechart"])), ["pdf", "csv", "png"]);
+test("what is sent, and to how many, is said in words: a PDF is the only file", () => {
+  assert.equal(describeDelivery({ recipients: ["a@example.com"] }), "a PDF file to 1 recipient");
+  assert.equal(describeDelivery({ recipients: ["a@example.com", "b@example.com"] }), "a PDF file to 2 recipients");
 });
 
-test("what is sent, and to how many, is said in words", () => {
-  const two = ["a@example.com", "b@example.com"];
-
-  assert.equal(describeDelivery({ formats: ["pdf"], recipients: two.slice(0, 1) }), "PDF file to 1 recipient");
-  assert.equal(describeDelivery({ formats: ["png", "pdf"], recipients: two }), "PDF and PNG files to 2 recipients");
+test("AI text needs a model and the answers to the questions of Generate text", () => {
+  assert.equal(aiTextProblem({ available: true, answered: true }), null);
+  assert.equal(aiTextProblem({ available: false, answered: true }), "No AI model is set up for Report Studio.");
+  assert.equal(aiTextProblem({ available: false, answered: false }), "No AI model is set up for Report Studio.");
   assert.equal(
-    describeDelivery({ formats: ["png", "csv", "pdf"], recipients: two }),
-    "PDF, CSV and PNG files to 2 recipients"
+    aiTextProblem({ available: true, answered: false }),
+    "The questions of Generate text are not answered yet."
   );
+});
+
+test("a schedule is saved with its time zone and width, and with a report admin only for AI text", () => {
+  const draft = { ...repeating("FREQ=WEEKLY;BYDAY=MO"), aiText: true, admin: "admin@example.com" };
+  const where = { timeZone: "Europe/Amsterdam", width: 1100 };
+
+  assert.deepEqual(savedSchedule(draft, where), { ...draft, ...where });
+  assert.deepEqual(savedSchedule({ ...draft, aiText: false }, where), {
+    ...draft,
+    ...where,
+    aiText: false,
+    admin: "",
+  });
+  assert.equal(draft.admin, "admin@example.com", "the draft keeps what was typed");
+  assert.equal(draft.timeZone, undefined);
 });
 
 test("an address has a name, an @ and a domain with a dot", () => {
@@ -251,8 +265,13 @@ test("addresses are taken from a text with spaces, commas or semicolons, and dou
   assert.deepEqual(addRecipients(["anna@example.com"], "  "), { recipients: ["anna@example.com"], rejected: [] });
 });
 
-test("a schedule can only be saved with a time to come, a report admin, a recipient, a subject and a file", () => {
-  const ready = { ...repeating("FREQ=WEEKLY;BYDAY=MO"), admin: "admin@example.com", recipients: ["ops@example.com"] };
+test("a schedule can only be saved with a time to come, recipients, a subject and, for AI text, a report admin", () => {
+  const ready = {
+    ...repeating("FREQ=WEEKLY;BYDAY=MO"),
+    aiText: true,
+    admin: "admin@example.com",
+    recipients: ["ops@example.com"],
+  };
   assert.equal(scheduleProblem(ready, NOW), null);
 
   assert.equal(scheduleProblem({ ...ready, event: null }, NOW), "Choose when the report is made.");
@@ -270,9 +289,20 @@ test("a schedule can only be saved with a time to come, a report admin, a recipi
     "admin@example is not a valid email address for the report admin."
   );
   assert.equal(scheduleProblem({ ...ready, recipients: [] }, NOW), "Add at least one recipient.");
+  const many = Array.from({ length: MAX_RECIPIENTS + 1 }, (_, i) => `reader${i}@example.com`);
+  assert.equal(scheduleProblem({ ...ready, recipients: many }, NOW), "Send the report to 50 recipients at most.");
+  assert.equal(scheduleProblem({ ...ready, recipients: many.slice(1) }, NOW), null);
   assert.equal(scheduleProblem({ ...ready, subject: "  " }, NOW), "Write a subject for the email.");
-  assert.equal(scheduleProblem({ ...ready, formats: [] }, NOW), "Choose at least one file to send.");
   assert.equal(scheduleProblem({ ...ready, message: "" }, NOW), null, "the message may be empty");
+
+  const withoutAi = { ...ready, aiText: false };
+  assert.equal(scheduleProblem({ ...withoutAi, admin: "" }, NOW), null, "nobody checks a report without AI text");
+  assert.equal(scheduleProblem({ ...withoutAi, admin: "admin@example" }, NOW), null, "the hidden field is not checked");
+  assert.equal(scheduleProblem(withoutAi, NOW, "No AI model is set up for Report Studio."), null);
+  assert.equal(
+    scheduleProblem(ready, NOW, "No AI model is set up for Report Studio."),
+    "No AI model is set up for Report Studio. Switch off Add AI text to save the schedule."
+  );
 });
 
 const REPORT_MADE = {

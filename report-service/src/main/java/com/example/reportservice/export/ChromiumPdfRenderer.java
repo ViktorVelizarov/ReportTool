@@ -37,8 +37,8 @@ import org.slf4j.LoggerFactory;
  * no login is required), and the page answers in {@code window.reportRenderResult} with {@code
  * {scale}} when it is drawn, or {@code {error}}. The page is printed at that scale, which makes the
  * layout as wide as the paper (see {@code js/render.js} in the frontend). The page is laid out as
- * for print, in a window as wide as the report is in Preview, so that the PDF looks as the report
- * does there.
+ * for print, in a window as wide as the report is in Preview and in the time zone of its author, so
+ * that the PDF looks as the report does there: with the same time frame and the same times.
  *
  * <p>The page sends the token with its calls to this service, as the web interface does, so that it
  * reads the data of the report as the user. It sends it with no other call: an image of the report
@@ -122,14 +122,14 @@ public final class ChromiumPdfRenderer implements PdfRenderer {
   }
 
   @Override
-  public byte[] render(String realm, int width, JsonNode report, String token)
+  public byte[] render(String realm, int width, String timeZone, JsonNode report, String token)
       throws InterruptedException {
     if (!browsers.tryAcquire(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
       throw new ApiException(503, "Too many PDFs are being made: try again in a moment");
     }
     Instant started = Instant.now();
     try {
-      byte[] pdf = makePdf(realm, width, report, token, started.plus(timeout));
+      byte[] pdf = makePdf(realm, width, timeZone, report, token, started.plus(timeout));
       long millis = Duration.between(started, Instant.now()).toMillis();
       LOG.info("Made a PDF of {} KB in {} ms", pdf.length / 1024, millis);
       return pdf;
@@ -141,7 +141,8 @@ public final class ChromiumPdfRenderer implements PdfRenderer {
     }
   }
 
-  private byte[] makePdf(String realm, int width, JsonNode report, String token, Instant deadline)
+  private byte[] makePdf(
+      String realm, int width, String timeZone, JsonNode report, String token, Instant deadline)
       throws IOException {
     try (Playwright playwright = Playwright.create(new Playwright.CreateOptions().setEnv(env));
         Browser browser =
@@ -155,12 +156,13 @@ public final class ChromiumPdfRenderer implements PdfRenderer {
                                 "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars"))
                         .setTimeout(millisLeft(deadline)))) {
       // the page is laid out as it is printed: in a window as wide as the layout, with the rules
-      // for print
+      // for print, and counts its time frame and shows its times in the time zone of the report
       Page page =
           browser.newPage(
               new Browser.NewPageOptions()
                   .setViewportSize(width, 900)
                   .setDeviceScaleFactor(2)
+                  .setTimezoneId(timeZone)
                   .setIgnoreHTTPSErrors(insecureTls));
       page.setDefaultTimeout(millisLeft(deadline));
       page.onPageError(error -> LOG.warn("The report page threw an exception: {}", error));

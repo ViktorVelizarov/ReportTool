@@ -6,16 +6,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 /**
  * What the web interface sends to save a report: its setup. The service checks that it is made like
  * a report, so that the interface can open it again, and keeps the parts that it does not look into
- * as they are.
+ * as they are. The schedule it checks in full, because the service runs it.
  *
  * @param name the name to save the report under, without the spaces around it
  * @param periodId the time frame of the report
  * @param template the layout and the widgets
  * @param instructions what the author told the AI about the report; null if none were sent
- * @param schedule when the report is made by itself; null if it has none
+ * @param schedule when the report is made by itself, and how; null if it has none
  */
 record ReportDraft(
-    String name, String periodId, JsonNode template, JsonNode instructions, JsonNode schedule) {
+    String name, String periodId, JsonNode template, JsonNode instructions, Schedule schedule) {
 
   /**
    * The longest name of a report; the field for the name in the web interface has the same limit.
@@ -36,7 +36,7 @@ record ReportDraft(
         periodId(body.get("periodId")),
         template(body.get("template")),
         objectOrNull(body.get("instructions"), "instructions"),
-        objectOrNull(body.get("schedule"), "schedule"));
+        schedule(body.get("schedule")));
   }
 
   private static String name(JsonNode node) {
@@ -65,6 +65,10 @@ record ReportDraft(
       throw new ApiException(400, "invalid template");
     }
     return node;
+  }
+
+  private static Schedule schedule(JsonNode node) {
+    return node == null || node.isNull() ? null : Schedule.of(node);
   }
 
   private static JsonNode objectOrNull(JsonNode node, String what) {

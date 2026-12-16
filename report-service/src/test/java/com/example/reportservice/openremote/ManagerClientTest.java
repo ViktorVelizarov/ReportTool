@@ -86,6 +86,18 @@ class ManagerClientTest {
   }
 
   @Test
+  void givesANewTokenWhenAskedForOneAndThenCallsWithIt() throws Exception {
+    client.request("GET", "/thing", null);
+
+    assertEquals("token2", client.newToken(), "for a page that calls the service for a while");
+    assertEquals("token3", client.newToken());
+    client.request("GET", "/thing", null);
+
+    assertEquals(3, manager.tokenCalls());
+    assertEquals(List.of("Bearer token1", "Bearer token3"), manager.authHeaders());
+  }
+
+  @Test
   void reportsNonSuccessStatuses() {
     manager.failOnce("GET /thing", 403);
 

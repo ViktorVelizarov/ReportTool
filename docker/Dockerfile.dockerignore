@@ -1,5 +1,5 @@
 # What docker/Dockerfile may see of the repository: only the files that the build needs, so that the .env file with
-# the secrets, the saved reports, build output and the tests stay out of the build and out of the image.
+# the secrets, the report templates, build output and the tests stay out of the build and out of the image.
 **
 !report-service/gradlew
 !report-service/settings.gradle

@@ -1,7 +1,8 @@
 /**
- * The dialog in which the schedule of a report is set up: when it is made (in OpenRemote's scheduler), who is reminded
- * to check it, who gets it, with which subject and message, and as which files. Only the design is real; saving keeps
- * the schedule with the saved report, which the report service stores, and nothing is made or sent.
+ * The dialog in which the schedule of a report is set up: when it is made (in OpenRemote's scheduler), who gets it as a
+ * PDF, with which subject and message, and whether the AI writes its text, which the report admin then checks before
+ * the report is sent. Saving keeps the schedule with the report template, which the report service checks, stores and
+ * runs (see ui/run-review.js for the check of a report with AI text).
  */
 
 import { INTUITIVE_NOT_APPLICABLE } from "../../vendor/or-vaadin.js";
@@ -10,32 +11,33 @@ import { h, replaceChildren } from "../dom.js";
 import "../kit/i18n.js";
 import "../kit/inputs.js";
 import "../kit/or-icon.js";
+import { AiService } from "../data/ai-service.js";
 import { formatDateTime, formatRange } from "../model/format.js";
+import { instructionsComplete } from "../model/instructions.js";
 import { resolvePeriod } from "../model/periods.js";
 import {
   addRecipients,
-  availableFormats,
+  aiTextProblem,
   chosenEvent,
   defaultEvent,
   describeDelivery,
   describeSchedule,
   fillPlaceholders,
-  FORMATS,
   isEmail,
   MESSAGE_MAX_LENGTH,
   newSchedule,
   nextRuns,
   PLACEHOLDERS,
+  savedSchedule,
   scheduleProblem,
   SUBJECT_MAX_LENGTH,
-  TIME_ZONE,
 } from "../model/schedule.js";
+import { TIME_ZONE } from "../model/time.js";
 import { jsonCopy, setSchedule } from "../state.js";
 import { icon } from "./icons.js";
+import { previewWidth } from "./paper.js";
 import { persistReport } from "./saved-reports.js";
 import { showToast } from "./toast.js";
-
-const DEMO_NOTE = "Demo only: nothing is made or sent.";
 
 /** A report is made every day, week, month or year, not every hour or minute, and the rules stay simple. */
 const DISABLED_FREQUENCIES = ["HOURLY", "MINUTELY"];
@@ -62,9 +64,11 @@ export function openSchedule(store) {
   const state = store.get();
   const now = new Date(state.asOf);
   const reportName = state.name.trim() || "Untitled report";
-  const available = availableFormats(state.template.widgets);
-  const draft = jsonCopy(state.schedule ?? newSchedule(now));
-  draft.formats = draft.formats.filter((id) => available.includes(id)); // the report may have lost its table since
+  const aiProblem = aiTextProblem({
+    available: AiService.status.available,
+    answered: instructionsComplete(state.instructions),
+  });
+  const draft = jsonCopy(state.schedule ?? newSchedule(now, { aiText: aiProblem === null }));
 
   const change = (apply) => {
     apply();
@@ -86,8 +90,8 @@ export function openSchedule(store) {
     h(
       "p",
       { class: "dialog-text" },
-      `The report is made at the start time of the schedule, in the time zone ${TIME_ZONE}, and covers the time frame of ` +
-        `the report: ${resolvePeriod(state.periodId).label}.`
+      `The report is made at the From time of the schedule, in the time zone ${TIME_ZONE}, and covers the time ` +
+        `frame of the report: ${resolvePeriod(state.periodId).label}. The To time is not used.`
     )
   );
   let scheduler;
@@ -123,13 +127,23 @@ export function openSchedule(store) {
     });
   }
 
-  // --- The report admin, who is reminded to check every report that is made ---
+  // --- AI text: the AI writes the text of every report, and the report admin checks it before the report is sent ---
+  const aiText = h("or-vaadin-toggle", {
+    label: "Add AI text",
+    "helper-text":
+      aiProblem ?? "The AI writes the text of every report from your answers. The report admin checks it first.",
+    checked: draft.aiText,
+    onchange: (event) =>
+      change(() => {
+        draft.aiText = event.target.checked;
+      }),
+  });
   const admin = h("or-vaadin-text-field", {
     label: "Report admin",
     required: true,
     placeholder: "name@company.com",
     autocomplete: "off",
-    "helper-text": "Gets a reminder email on every day the report is made, to check it first",
+    "helper-text": "Gets an email for every report, to check its text before the report is sent",
     value: draft.admin,
     oninput: (event) =>
       change(() => {
@@ -235,29 +249,6 @@ export function openSchedule(store) {
     )
   );
 
-  // --- Files ---
-  const formats = h(
-    "or-vaadin-checkbox-group",
-    {
-      "accessible-name": "Files",
-      theme: "vertical",
-      "onvalue-changed": (event) => {
-        if (!objectsEqual(event.detail.value, draft.formats))
-          change(() => {
-            draft.formats = event.detail.value;
-          });
-      },
-    },
-    FORMATS.map(({ id, label, needs }) =>
-      h("or-vaadin-checkbox", {
-        value: id,
-        label: available.includes(id) ? label : `${label}: ${needs.toLowerCase()}`,
-        disabled: !available.includes(id),
-      })
-    )
-  );
-  formats.value = draft.formats;
-
   // --- What the schedule will do ---
   const preview = h("div", { class: "schedule-preview", "aria-live": "polite" });
 
@@ -275,7 +266,13 @@ export function openSchedule(store) {
         preview,
         h("p", null, describeSchedule(draft)),
         h("p", { class: "dialog-text" }, `Sends ${describeDelivery(draft)}.`),
-        h("p", { class: "dialog-text" }, `Reminds ${draft.admin} to check each report before it is sent.`),
+        h(
+          "p",
+          { class: "dialog-text" },
+          draft.aiText
+            ? `The AI writes its text, which ${draft.admin} checks before each report is sent.`
+            : "Each report is sent as soon as it is made."
+        ),
         h("p", { class: "dialog-text" }, `Subject of the next email: ${subjectFor(runs[0])}`),
         h(
           "ol",
@@ -320,12 +317,13 @@ export function openSchedule(store) {
       h(
         "p",
         { class: "dialog-text" },
-        `“${reportName}” is made and emailed automatically. Saving also saves the report. ${DEMO_NOTE}`
+        `“${reportName}” is made and emailed automatically, and kept under Saved reports. ` +
+          "Saving also saves the report template."
       ),
       h(
         "div",
         { class: "schedule-columns" },
-        h("div", { class: "dialog-column" }, whenCard, card("Recipients", admin, recipients), card("Files", formats)),
+        h("div", { class: "dialog-column" }, whenCard, card("Recipients", recipients), card("AI text", aiText, admin)),
         h(
           "div",
           { class: "dialog-column" },
@@ -355,13 +353,14 @@ export function openSchedule(store) {
 
   /** Sets the schedule of the report and saves the report with it; the author is told if that fails. */
   async function saveSchedule() {
-    store.update((current) => setSchedule(current, draft));
+    const saved = savedSchedule(draft, { timeZone: TIME_ZONE, width: previewWidth() });
+    store.update((current) => setSchedule(current, saved));
     dialog.close();
     if (!(await persistReport(store))) return;
     showToast(
       draft.enabled
-        ? `Scheduled “${reportName}”: ${describeSchedule(draft)}. ${DEMO_NOTE}`
-        : `Saved the paused schedule of “${reportName}”. ${DEMO_NOTE}`,
+        ? `Scheduled “${reportName}”: ${describeSchedule(draft)}.`
+        : `Saved the paused schedule of “${reportName}”.`,
       { tone: "success", durationMs: 6000 }
     );
   }
@@ -373,11 +372,14 @@ export function openSchedule(store) {
   }
 
   function refresh() {
+    // AI text that cannot be written can be switched off, but not on
+    aiText.disabled = aiProblem !== null && !draft.aiText;
+    admin.hidden = !draft.aiText;
     admin.invalid = draft.admin !== "" && !isEmail(draft.admin);
     // a required field that is left empty is marked by the field itself, so it needs a message for that case as well
     admin.errorMessage =
       draft.admin === "" ? "Enter the email address of the report admin" : "This is not a valid email address";
-    const problem = scheduleProblem(draft, now);
+    const problem = scheduleProblem(draft, now, aiProblem);
     drawPreview(problem);
     save.disabled = problem !== null;
     saveTip.title = problem ?? "";
