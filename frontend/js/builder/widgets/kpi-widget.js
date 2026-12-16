@@ -43,9 +43,9 @@ class ReportAttributeCard extends OrAttributeCard {
 
   /**
    * OpenRemote's loadData of or-attribute-card 1.32.2, with one change: the card shows the time frame of the report, or
-   * its period before the moment of the report (configRange, as the figures of the generated text have it), where the
-   * original takes the period before the clock of the browser. The current value is still the attribute's value now,
-   * as in OpenRemote, also when the time frame is over, such as last month.
+   * its period before the moment of the report (configRange, as the report service reads it for the text of the AI),
+   * where the original takes the period before the clock of the browser. The current value is still the attribute's
+   * value now, as in OpenRemote, also when the time frame is over, such as last month.
    */
   async loadData() {
     if (

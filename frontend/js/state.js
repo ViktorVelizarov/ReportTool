@@ -2,10 +2,10 @@
  * The report setup and everything that changes it. The actions are pure: they return the new state, or the same state
  * when nothing changes. The setup of a report is its name, its time frame, the template of its widgets, the layout
  * and settings that the dashboard builder edits (see builder/), what the author told the AI about it, and its
- * schedule, if it has one. That is what is saved; the saved reports themselves are kept by the report service (see
+ * schedule, if it has one. That is what is saved; the report templates themselves are kept by the report service (see
  * data/saved-reports.js and ui/saved-reports.js), and the state knows which one is open, what they are called, what
  * the open report was when it was last saved, opened or started, to tell whether it has changes that are not saved,
- * and which PDFs were made of the open one, its finished reports.
+ * and which PDFs were made of the open one, its saved reports.
  */
 
 import { DashboardService } from "./builder/service/dashboard-service.js";
@@ -44,7 +44,7 @@ function withBaseline(state, report = reportOf(state)) {
   return { ...state, baseline: jsonCopy(report) };
 }
 
-/** The studio opens with an empty report that is not saved, and does not know the saved reports yet. */
+/** The studio opens with an empty report that is not saved, and does not know the report templates yet. */
 export function initialState(asOf = Date.now()) {
   return withBaseline({
     name: UNTITLED,
@@ -52,16 +52,16 @@ export function initialState(asOf = Date.now()) {
     template: DashboardService.newTemplate(),
     instructions: newInstructions(), // the answers and switches of model/instructions.js, saved with the report
     schedule: null, // null | the schedule of model/schedule.js, which is saved with the report
-    reportId: undefined, // the id of the saved report that is open; undefined for a report that was never saved
+    reportId: undefined, // the id of the report template that is open; undefined for a report that was never saved
     readOnly: false, // whether the user may only look at the reports, without the role write:services (setReadOnly)
     editMode: true,
     selectedId: undefined, // the id of the widget that is selected in the builder
     // null | { status: 'loading', run, previous } | { status: 'ready', blocks: { id: { text, state } } }
     ai: null,
     textRuns: 0, // how often text was asked for: the number of the last run
-    saved: null, // null | [{ id, name, updatedAt }]: the saved reports of the realm, null while they are not known
-    // null | [{ id, name, periodId, asOf, createdAt, createdBy }]: the finished reports of the saved report that is
-    // open, newest first; none for a report that is not saved, and null while they are not known
+    saved: null, // null | [{ id, name, updatedAt }]: the report templates of the realm, null while they are not known
+    // null | [{ id, name, periodId, asOf, createdAt, createdBy, runId }]: the saved reports of the report template
+    // that is open, newest first; none for a report that is not saved, and null while they are not known
     finished: [],
     asOf,
   });
@@ -154,7 +154,7 @@ export function setSchedule(state, schedule) {
   return objectsEqual(state.schedule, next) ? state : { ...state, schedule: next };
 }
 
-/** An empty report, in the time frame that was chosen. It is not a saved report until it is saved. */
+/** An empty report, in the time frame that was chosen. It is not a report template until it is saved. */
 export const newReport = (state) =>
   withBaseline({
     ...state,
@@ -169,12 +169,12 @@ export const newReport = (state) =>
     finished: [],
   });
 
-// --- Saved reports ---
+// --- Report templates ---
 
-/** The saved reports of the realm, as the service lists them; null when they could not be read. */
+/** The report templates of the realm, as the service lists them; null when they could not be read. */
 export const setSavedReports = (state, saved) => ({ ...state, saved });
 
-/** The finished reports of the open saved report, as the service lists them; null when they could not be read. */
+/** The saved reports of the open report template, as the service lists them; null when they could not be read. */
 export const setFinishedReports = (state, finished) => ({ ...state, finished });
 
 /** The report as it is saved: its setup, and not what is only on the page (the selection, the mode, the text). */
@@ -187,9 +187,9 @@ export const reportOf = (state) => ({
 });
 
 /**
- * The report that is open was saved as the saved report with the id, so saving it again replaces that report. The
+ * The report that is open was saved as the report template with the id, so saving it again replaces that report. The
  * report is the one that was sent to the service (see reportOf): a change that was made while it was being saved is not
- * in it, so that change is still not saved. A report that was saved as a new one has no finished reports yet.
+ * in it, so that change is still not saved. A report that was saved as a new one has no saved reports yet.
  */
 export function reportSaved(state, id, report) {
   if (id === state.reportId && objectsEqual(report, state.baseline)) return state;
@@ -197,9 +197,9 @@ export function reportSaved(state, id, report) {
 }
 
 /**
- * Opens a saved report in place of the report that is open. The report is made for the moment asOf, and its time frame
- * is relative to it (the last 30 days, say), so a report that is opened later shows the days before that day. Its
- * finished reports are not known yet.
+ * Opens a report template in place of the report that is open. The report is made for the moment asOf, and its time
+ * frame is relative to it (the last 30 days, say), so a report that is opened later shows the days before that day. Its
+ * saved reports are not known yet.
  */
 export function loadReport(state, report, asOf) {
   return withBaseline({
@@ -241,13 +241,12 @@ export function startGenerating(state) {
 const isWriting = (state, run) => state.ai?.status === "loading" && state.ai.run === run;
 
 /**
- * The text that the run wrote becomes blocks for the author to review, in the order that the report has them: the
+ * The text that the AI wrote becomes blocks for the author to review, in the order that the report has them: the
  * introduction, the findings, a description of each widget (the block desc:<widget id>) and the conclusion. The text is
- * { introduction, findings, descriptions: { widget id: text }, conclusion }. The text of a run that is not writing any
- * more is dropped: the report changed while it was being written, or it is the answer of an earlier run.
+ * { introduction, findings, descriptions: { widget id: text }, conclusion }, as the report service gives it, also the
+ * text that it wrote for a scheduled report when the report was made.
  */
-export function finishGenerating(state, run, text) {
-  if (!isWriting(state, run)) return state;
+export function setText(state, text) {
   const draft = (written) => ({ text: written, state: "draft" });
   const blocks = { introduction: draft(text.introduction), findings: draft(text.findings) };
   for (const [widgetId, description] of Object.entries(text.descriptions)) {
@@ -256,6 +255,12 @@ export function finishGenerating(state, run, text) {
   blocks.conclusion = draft(text.conclusion);
   return { ...state, ai: { status: "ready", blocks } };
 }
+
+/**
+ * The text that the run wrote becomes the text of the report (see setText). The text of a run that is not writing any
+ * more is dropped: the report changed while it was being written, or it is the answer of an earlier run.
+ */
+export const finishGenerating = (state, run, text) => (isWriting(state, run) ? setText(state, text) : state);
 
 /**
  * The run could not write its text: the text that was on the page before it is back, with its edits and approvals, and

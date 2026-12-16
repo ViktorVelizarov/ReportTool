@@ -20,8 +20,8 @@ import java.util.TreeSet;
 import java.util.function.Predicate;
 
 /**
- * The data that a report shows, and which of it a user may read. As OpenRemote asked, a saved
- * report is only there for a user who may read all the assets and attributes that it shows, so a
+ * The data that a report shows, and which of it a user may read. As OpenRemote asked, a report
+ * template is only there for a user who may read all the assets and attributes that it shows, so a
  * user may also only save a report whose data they may read. The manager says what a user may read:
  * it gives the assets of a query to a user as it does in its own UI, so to a restricted user only
  * the assets that are linked to them, with only the attributes that restricted users may read.

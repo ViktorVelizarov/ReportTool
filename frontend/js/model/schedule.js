@@ -1,23 +1,17 @@
 /**
- * The schedule of a report: when the studio makes the report by itself, who is reminded to check it (the report admin),
- * and who gets it, with what subject, message and files. When is an event of OpenRemote's calendar, { start, end,
- * recurrence }, the format that the manager's scheduler edits: start is the first time the report is made, end is when
- * that occurrence ends (which a report does not need) and recurrence is the rule (RFC 5545) that repeats it. The times
- * are those of the browser's time zone. Nothing runs yet; this is what the dialog shows and what the service will need
- * to know.
+ * The schedule of a report: when the studio makes the report by itself, whether the AI writes its text (which the
+ * report admin then checks before the report is sent), and who gets the report as a PDF, with what subject and message.
+ * When is an event of OpenRemote's calendar, { start, end, recurrence }, the format that the manager's scheduler edits:
+ * start is the first time the report is made, end is when that occurrence ends (which a report does not need) and
+ * recurrence is the rule (RFC 5545) that repeats it. The times are those of the browser's time zone, which is saved
+ * with the schedule, as is the width of Preview, so that the service makes the report as the author sees it. The
+ * service checks a schedule when it is saved (Schedule.java), and makes its reports at the moments that the dialog
+ * shows (ScheduledReports.java).
  */
 
 import { RRule } from "../../vendor/rrule.js";
-import { downloadsOf } from "../builder/service/widget-specs.js";
 import { formatDate, formatRange, formatTime, plural } from "./format.js";
 import { HOUR } from "./time.js";
-
-/** What a scheduled report can contain; a CSV or PNG file needs a widget that can be downloaded as one. */
-export const FORMATS = [
-  { id: "pdf", label: "PDF report", needs: null },
-  { id: "csv", label: "CSV data", needs: "Needs a table widget" },
-  { id: "png", label: "PNG images", needs: "Needs a line chart, bar chart or gauge" },
-];
 
 /** What can be put into the subject and the message of the email; each is filled in for the report that is made. */
 export const PLACEHOLDERS = [
@@ -28,8 +22,7 @@ export const PLACEHOLDERS = [
 
 export const SUBJECT_MAX_LENGTH = 150;
 export const MESSAGE_MAX_LENGTH = 1000;
-
-export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+export const MAX_RECIPIENTS = 50;
 
 /** The hour of the day at which a new schedule makes the report. */
 const REPORT_HOUR = 8;
@@ -49,17 +42,39 @@ export function defaultEvent(now = new Date()) {
   return { start, end: start + HOUR / 2 };
 }
 
-export function newSchedule(now = new Date()) {
+/** A new schedule: every Monday morning, with AI text when aiText says so. */
+export function newSchedule(now = new Date(), { aiText = false } = {}) {
   const start = comingMorning(now).getTime();
   return {
     enabled: true,
     event: { start, end: start + HOUR, recurrence: "FREQ=WEEKLY;BYDAY=MO" },
+    aiText,
     admin: "",
     recipients: [],
     subject: "{report}: {period}",
     message: "Hello,\n\nattached is the {report} for {period}.\n\nThis email was sent automatically by Report Studio.",
-    formats: ["pdf"],
   };
+}
+
+/**
+ * The schedule as it is saved: with the time zone that its times are counted in and the width that its reports are laid
+ * out in, and without a report admin when there is no AI text, as nobody checks those reports.
+ */
+export const savedSchedule = (draft, { timeZone, width }) => ({
+  ...draft,
+  timeZone,
+  width,
+  admin: draft.aiText ? draft.admin : "",
+});
+
+/**
+ * Why the AI cannot write the text of the reports, or null when it can: it needs a model, which the service may not
+ * have, and the answers to its questions, which the author gives when Generate text is used for the first time.
+ */
+export function aiTextProblem({ available, answered }) {
+  if (!available) return "No AI model is set up for Report Studio.";
+  if (!answered) return "The questions of Generate text are not answered yet.";
+  return null;
 }
 
 /** The event that the scheduler gives back, as the event of a schedule: null when it is the one for "not scheduled". */
@@ -75,12 +90,6 @@ export function chosenEvent(event, now = new Date()) {
 export function fillPlaceholders(text, { name, period, run }) {
   const values = { report: name, period: formatRange(period.start, period.end), date: formatDate(run) };
   return text.replace(/\{(\w+)\}/g, (match, id) => (Object.hasOwn(values, id) ? values[id] : match));
-}
-
-/** The ids of the formats that a report with these widgets can be sent as. */
-export function availableFormats(widgets) {
-  const downloads = new Set(widgets.flatMap((widget) => downloadsOf(widget.widgetTypeId)));
-  return FORMATS.filter((format) => !format.needs || downloads.has(format.id)).map((format) => format.id);
 }
 
 export const isEmail = (text) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text);
@@ -141,12 +150,8 @@ export function describeSchedule({ event }) {
   return `${capitalize(ruleOf(event, false).toText())} at ${time}${end}`;
 }
 
-/** "PDF and CSV files to 2 recipients". */
-export function describeDelivery({ formats, recipients }) {
-  const names = FORMATS.filter(({ id }) => formats.includes(id)).map(({ id }) => id.toUpperCase());
-  const joined = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
-  return `${joined} ${names.length > 1 ? "files" : "file"} to ${plural(recipients.length, "recipient")}`;
-}
+/** "a PDF file to 2 recipients". */
+export const describeDelivery = ({ recipients }) => `a PDF file to ${plural(recipients.length, "recipient")}`;
 
 /** The next moments after `from` at which the schedule makes the report, at most `count`. */
 export function nextRuns({ event }, from, count = 3) {
@@ -161,14 +166,20 @@ export function nextRuns({ event }, from, count = 3) {
   return runs;
 }
 
-/** What stops the schedule from being saved, or null. `now` is the moment that has to be before a report is made. */
-export function scheduleProblem(schedule, now = new Date()) {
+/**
+ * What stops the schedule from being saved, or null. `now` is the moment that has to be before a report is made, and
+ * aiProblem is why the AI cannot write text (see aiTextProblem), or null when it can.
+ */
+export function scheduleProblem(schedule, now = new Date(), aiProblem = null) {
   if (!schedule.event) return "Choose when the report is made.";
   if (nextRuns(schedule, now, 1).length === 0) return "No report is made after now: the schedule has ended.";
-  if (!schedule.admin) return "Enter the email address of the report admin.";
-  if (!isEmail(schedule.admin)) return `${schedule.admin} is not a valid email address for the report admin.`;
+  if (schedule.aiText) {
+    if (aiProblem) return `${aiProblem} Switch off Add AI text to save the schedule.`;
+    if (!schedule.admin) return "Enter the email address of the report admin.";
+    if (!isEmail(schedule.admin)) return `${schedule.admin} is not a valid email address for the report admin.`;
+  }
   if (schedule.recipients.length === 0) return "Add at least one recipient.";
+  if (schedule.recipients.length > MAX_RECIPIENTS) return `Send the report to ${MAX_RECIPIENTS} recipients at most.`;
   if (!schedule.subject.trim()) return "Write a subject for the email.";
-  if (schedule.formats.length === 0) return "Choose at least one file to send.";
   return null;
 }

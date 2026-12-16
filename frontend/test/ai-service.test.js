@@ -2,10 +2,16 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { AiService } from "../js/data/ai-service.js";
+import { ReportContext } from "../js/data/report-context.js";
 import { ServiceClient } from "../js/data/service-client.js";
-import { AI_STATUS, installFakeService, writtenText } from "./helpers/service.js";
+import { TIME_ZONE } from "../js/model/time.js";
+import { REPORT } from "./helpers/report.js";
+import { AI_STATUS, installFakeService, NOW, REALM, writtenText } from "./helpers/service.js";
 
-const PROMPT = { system: "The rules.", user: "The figures.", descriptions: 3 };
+const INSTRUCTIONS = { subject: "The irrigation.", focus: "Drops.", beyondWidgets: true, previousPeriod: false };
+
+/** The page with the report open, as the state has it: with more than the report, which is not sent. */
+const PAGE = { ...REPORT, asOf: NOW, instructions: INSTRUCTIONS, selectedId: "irrigation-1", ai: null };
 
 let calls;
 
@@ -23,6 +29,7 @@ async function withService(answer, work) {
 beforeEach(async () => {
   calls = installFakeService();
   AiService.status = { available: false };
+  ReportContext.realm = REALM;
 });
 
 test("there is no AI text until the service has said that a model is set up", async () => {
@@ -60,37 +67,54 @@ test("there is no AI text when the service has no model, or cannot say", async (
   }
 });
 
-test("the prompt is posted to the service, which gives the text that the model wrote", async () => {
+test("the report is posted to the service, for the realm of the page in the time zone of the browser", async () => {
   await AiService.loadStatus();
   const sent = [];
 
   await withService(
     async (path, init) => {
       sent.push({ path, method: init.method, headers: init.headers, body: JSON.parse(init.body) });
-      return { ok: true, status: 200, json: async () => writtenText(3) };
+      return { ok: true, status: 200, json: async () => writtenText(REPORT.template) };
     },
     async () => {
-      assert.deepEqual(await AiService.write({ ...PROMPT, more: "left out" }), writtenText(3));
+      assert.deepEqual(await AiService.write(PAGE), writtenText(REPORT.template));
     }
   );
 
   assert.deepEqual(sent, [
     {
-      path: "/ai/text",
+      path: `/ai/text?realm=${REALM}`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: PROMPT,
+      body: {
+        name: "Irrigation report",
+        periodId: "last7",
+        asOf: NOW,
+        timeZone: TIME_ZONE,
+        template: JSON.parse(JSON.stringify(REPORT.template)), // as JSON has it, without what is undefined
+        instructions: INSTRUCTIONS,
+      },
     },
   ]);
 });
 
-test("the fake service writes as many descriptions as the prompt asks for", async () => {
+test("the text has a description of each widget under its id, in the order that the report is read", async () => {
   await AiService.loadStatus();
 
-  const text = await AiService.write({ ...PROMPT, descriptions: 2 });
+  const text = await AiService.write(PAGE);
 
-  assert.deepEqual(text.descriptions, ["Description 1.", "Description 2."]);
-  assert.deepEqual(calls, ["/ai/status", "POST /ai/text"]);
+  assert.deepEqual(Object.keys(text), ["introduction", "findings", "descriptions", "conclusion"]);
+  assert.deepEqual(Object.keys(text.descriptions), [
+    "irrigation-1",
+    "irrigation-2",
+    "irrigation-3",
+    "irrigation-4",
+    "irrigation-5",
+    "irrigation-6",
+    "irrigation-7",
+  ]);
+  assert.equal(text.descriptions["irrigation-2"], "Description 2.");
+  assert.deepEqual(calls, ["/ai/status", `POST /ai/text?realm=${REALM}`]);
 });
 
 test("the reason that the text could not be written is the message of the service", async () => {
@@ -101,7 +125,7 @@ test("the reason that the text could not be written is the message of the servic
     async () => refusal,
     () =>
       assert.rejects(
-        AiService.write(PROMPT),
+        AiService.write(PAGE),
         (error) => error.message === "the AI did not answer within 30 seconds" && error.status === 504
       )
   );
@@ -109,11 +133,11 @@ test("the reason that the text could not be written is the message of the servic
     async () => {
       throw new TypeError("Failed to fetch");
     },
-    () => assert.rejects(AiService.write(PROMPT), /^Error: The report service cannot be reached$/)
+    () => assert.rejects(AiService.write(PAGE), /^Error: The report service cannot be reached$/)
   );
 });
 
-test("the page waits five seconds longer for the text than the service waits for the model", async () => {
+test("the page waits half a minute longer for the text than the service waits for the model", async () => {
   const timeouts = [];
   const { timeout } = AbortSignal;
   AbortSignal.timeout = (ms) => {
@@ -122,12 +146,12 @@ test("the page waits five seconds longer for the text than the service waits for
   };
   try {
     await AiService.loadStatus();
-    await AiService.write(PROMPT);
+    await AiService.write(PAGE);
     AiService.status = { ...AI_STATUS, timeoutSeconds: 90 };
-    await AiService.write(PROMPT);
+    await AiService.write(PAGE);
   } finally {
     AbortSignal.timeout = timeout;
   }
 
-  assert.deepEqual(timeouts, [35_000, 95_000]);
+  assert.deepEqual(timeouts, [60_000, 120_000]);
 });

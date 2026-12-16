@@ -42,6 +42,7 @@ class FinishedReportStoreTest {
         500,
         createdAt,
         "admin",
+        null,
         Map.of(
             "5gONhfos3F5M9v8JcZSUoF", Set.of("temperature"), "2bMjSx0iy1usC9KKhT24h9", Set.of()));
   }
@@ -146,7 +147,7 @@ class FinishedReportStoreTest {
             store.keep(
                 "smartcity",
                 REPORT,
-                new FinishedReport("../" + id, "A", "last7", 1, 1, "admin", report.shows()),
+                new FinishedReport("../" + id, "A", "last7", 1, 1, "admin", null, report.shows()),
                 pdf("x")));
     assertTrue(store.list("smartcity", REPORT).isEmpty());
   }

@@ -16,14 +16,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Keeps the finished reports: the PDFs that were made of the saved reports. Those of a saved report
- * are in a folder next to its file that is named after its ID, each as its PDF and a JSON file that
- * says what it is: {@code <root>/<realm>/<report id>/<id>.pdf} and {@code <id>.json}. The PDF is
- * written first and the JSON file last, each in one step, so a finished report is there, with all
- * of its PDF, once its JSON file is. They are kept until their saved report is removed.
+ * Keeps the saved reports: the PDFs that were made of the report templates. Those of a report
+ * template are in a folder next to its file that is named after its ID, each as its PDF and a JSON
+ * file that says what it is: {@code <root>/<realm>/<report id>/<id>.pdf} and {@code <id>.json}. The
+ * PDF is written first and the JSON file last, each in one step, so a saved report is there, with
+ * all of its PDF, once its JSON file is. They are kept until their report template is removed.
  *
- * <p>The store does not check that the saved report is there: whoever keeps a PDF does. A failure
- * to read or write a file is an {@link UncheckedIOException}, which the router answers with 500.
+ * <p>The store does not check that the report template is there: whoever keeps a PDF does. A
+ * failure to read or write a file is an {@link UncheckedIOException}, which the router answers with
+ * 500.
  */
 final class FinishedReportStore {
 
@@ -39,13 +40,13 @@ final class FinishedReportStore {
   private final Path root;
 
   /**
-   * @param root the folder of the saved reports, which has a folder for each realm
+   * @param root the folder of the report templates, which has a folder for each realm
    */
   FinishedReportStore(Path root) {
     this.root = root;
   }
 
-  /** Keeps the PDF as a finished report of the saved report with the ID. */
+  /** Keeps the PDF as a saved report of the report template with the ID. */
   synchronized void keep(String realm, String reportId, FinishedReport report, byte[] pdf) {
     Path folder = folder(realm, reportId);
     try {
@@ -54,11 +55,11 @@ final class FinishedReportStore {
     } catch (IOException e) {
       throw new UncheckedIOException("Cannot keep the PDF in " + folder + ": " + e, e);
     }
-    LOG.info("Kept a PDF of the saved report {} of the realm {}", reportId, realm);
+    LOG.info("Kept a PDF of the report template {} of the realm {}", reportId, realm);
   }
 
   /**
-   * The finished reports of the saved report, newest first. A file that is not a finished report is
+   * The saved reports of the report template, newest first. A file that is not a saved report is
    * skipped, so that one cannot hide the others.
    */
   synchronized List<FinishedReport> list(String realm, String reportId) {
@@ -72,11 +73,11 @@ final class FinishedReportStore {
         try {
           reports.add(read(folder, file));
         } catch (UncheckedIOException e) {
-          LOG.warn("Skipped a finished report that cannot be read: {}", e.getMessage());
+          LOG.warn("Skipped a saved report that cannot be read: {}", e.getMessage());
         }
       }
     } catch (IOException e) {
-      throw new UncheckedIOException("Cannot list the finished reports in " + folder, e);
+      throw new UncheckedIOException("Cannot list the saved reports in " + folder, e);
     }
     reports.sort(NEWEST_FIRST);
     return reports;
@@ -88,7 +89,7 @@ final class FinishedReportStore {
     return Files.isRegularFile(file) ? Optional.of(read(folder, file)) : Optional.empty();
   }
 
-  /** The PDF of the finished report, which must be there. */
+  /** The PDF of the saved report, which must be there. */
   synchronized byte[] pdf(String realm, String reportId, String id) {
     Path file = file(folder(realm, reportId), id, PDF);
     try {
@@ -99,8 +100,8 @@ final class FinishedReportStore {
   }
 
   /**
-   * Removes the finished reports of the saved report, with their folder. What cannot be removed is
-   * logged and left, as the saved report that they belong to is gone already.
+   * Removes the saved reports of the report template, with their folder. What cannot be removed is
+   * logged and left, as the report template that they belong to is gone already.
    */
   synchronized void deleteAll(String realm, String reportId) {
     Path folder = folder(realm, reportId);
@@ -115,14 +116,14 @@ final class FinishedReportStore {
       }
       Files.deleteIfExists(folder);
       LOG.info(
-          "Removed the finished reports of the saved report {} of the realm {}", reportId, realm);
+          "Removed the saved reports of the report template {} of the realm {}", reportId, realm);
     } catch (IOException e) {
-      LOG.warn("Cannot remove all the finished reports in {}: {}", folder, e.toString());
+      LOG.warn("Cannot remove all the saved reports in {}: {}", folder, e.toString());
     }
   }
 
   /**
-   * The folder of the finished reports of a saved report. The realm and the ID are checked, because
+   * The folder of the saved reports of a report template. The realm and the ID are checked, because
    * they become part of a path.
    */
   private Path folder(String realm, String reportId) {
@@ -137,13 +138,13 @@ final class FinishedReportStore {
 
   private static Path file(Path folder, String id, String extension) {
     if (!ReportStore.ID.matcher(id).matches()) {
-      throw new IllegalArgumentException("invalid finished report id");
+      throw new IllegalArgumentException("invalid saved report id");
     }
     return folder.resolve(id + extension);
   }
 
   /**
-   * The finished report in the file, which must be one: it has the ID that its file is named after,
+   * The saved report in the file, which must be one: it has the ID that its file is named after,
    * which is an ID that the store gives, what the web interface needs, and its PDF next to it.
    */
   private static FinishedReport read(Path folder, Path file) {
@@ -166,8 +167,8 @@ final class FinishedReportStore {
         || report.shows() == null
         || !Files.isRegularFile(folder.resolve(id + PDF))) {
       throw new UncheckedIOException(
-          "Cannot read " + file + ": it is not a finished report",
-          new IOException("not a finished report"));
+          "Cannot read " + file + ": it is not a saved report",
+          new IOException("not a saved report"));
     }
     return report;
   }

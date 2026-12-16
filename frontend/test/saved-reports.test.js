@@ -44,7 +44,7 @@ async function saveAndOpen(state) {
   return loadReport(reportSaved(state, saved.id, reportOf(state)), await SavedReports.open(saved.id), state.asOf);
 }
 
-test("the saved reports of the realm are asked from the service, by the realm of the report", async () => {
+test("the report templates of the realm are asked from the service, by the realm of the report", async () => {
   assert.deepEqual(await SavedReports.list(), []);
 
   ReportContext.realm = undefined;
@@ -55,7 +55,7 @@ test("the saved reports of the realm are asked from the service, by the realm of
 
 // --- AC1: a report is saved under a name, appears in the list, and can be opened ---
 
-test("a saved report is in the list by its name, and opens with everything it was saved with", async () => {
+test("a report template is in the list by its name, and opens with everything it was saved with", async () => {
   const schedule = { ...newSchedule(), recipients: ["ops@example.com"] };
   const state = setSchedule(
     setInstructions(withReport(), { subject: "The irrigation.", focus: "Low tanks." }),
@@ -67,7 +67,11 @@ test("a saved report is in the list by its name, and opens with everything it wa
   assert.deepEqual(calls, ["POST /reports?realm=manufacturer"]);
   assert.equal(saved.name, "Irrigation report");
   assert.deepEqual(await SavedReports.list(), [saved]);
-  assert.deepEqual(await SavedReports.open(saved.id), { id: saved.id, ...jsonCopy(reportOf(state)) });
+  assert.deepEqual(await SavedReports.open(saved.id), {
+    id: saved.id,
+    ...jsonCopy(reportOf(state)),
+    updatedAt: saved.updatedAt,
+  });
 });
 
 test("a report that is opened is the report that is open, with its widgets, time frame and name", async () => {
@@ -81,7 +85,7 @@ test("a report that is opened is the report that is open, with its widgets, time
   assert.ok(opened.reportId);
 });
 
-test("the saved reports of one realm are not those of another", async () => {
+test("the report templates of one realm are not those of another", async () => {
   await SavedReports.add(reportOf(withReport()));
 
   ReportContext.realm = "smartcity";
@@ -92,11 +96,15 @@ test("the saved reports of one realm are not those of another", async () => {
 
 // --- AC2: a relative time frame is made for the new days ---
 
-test("a saved report keeps its time frame as a relative one and no dates", async () => {
+test("a report template keeps its time frame as a relative one and no dates", async () => {
   const opened = await SavedReports.open((await SavedReports.add(reportOf(setPeriod(withReport(), "last30")))).id);
 
   assert.equal(opened.periodId, "last30");
-  assert.deepEqual(Object.keys(opened), ["id", "name", "periodId", "template", "instructions", "schedule"]);
+  assert.deepEqual(
+    Object.keys(opened),
+    ["id", "name", "periodId", "template", "instructions", "schedule", "updatedAt"],
+    "no days: only when it was saved"
+  );
 });
 
 test("opened a month later, a report with the last 30 days is made for the 30 days before that day", async () => {
@@ -139,7 +147,7 @@ test("a report that is opened and saved again after a change is replaced and not
   assert.equal((await SavedReports.open(opened.reportId)).template.widgets.length, 6);
 });
 
-test("a report that is renamed and saved is the same saved report with a new name", async () => {
+test("a report that is renamed and saved is the same report template with a new name", async () => {
   const opened = await saveAndOpen(withReport());
   const renamed = setName(opened, "Quarterly irrigation");
 
@@ -152,7 +160,7 @@ test("a report that is renamed and saved is the same saved report with a new nam
   );
 });
 
-test("a new report with the name of a saved report is refused, whatever the case and the spaces", async () => {
+test("a new report with the name of a report template is refused, whatever the case and the spaces", async () => {
   const opened = await saveAndOpen(withReport());
 
   await assert.rejects(
@@ -169,7 +177,7 @@ test("a new report with the name of a saved report is refused, whatever the case
   );
 });
 
-test("a saved report that is renamed to the name of another one is refused", async () => {
+test("a report template that is renamed to the name of another one is refused", async () => {
   const first = await saveAndOpen(withReport());
   const second = await saveAndOpen(setName(withReport(), "Other"));
 
@@ -184,7 +192,7 @@ test("a saved report that is renamed to the name of another one is refused", asy
   assert.notEqual(first.reportId, second.reportId);
 });
 
-test("a saved report that is not there is an error with the status of the service", async () => {
+test("a report template that is not there is an error with the status of the service", async () => {
   await assert.rejects(SavedReports.open("no-such-report"), (error) => error.status === 404);
   await assert.rejects(SavedReports.replace("no-such-report", reportOf(withReport())), (error) => error.status === 404);
   assert.deepEqual(await SavedReports.list(), [], "saving over a report that is not there does not make one");
@@ -196,7 +204,7 @@ test("the id of a report is a part of the address as it is, also when it holds a
   assert.deepEqual(calls, ["/reports/a%2Fb?realm=manufacturer"]);
 });
 
-// --- AC4: a saved report is deleted from the list and from the service ---
+// --- AC4: a report template is deleted from the list and from the service ---
 
 test("a deleted report is no longer in the list, and it cannot be opened any more", async () => {
   const kept = await SavedReports.add(reportOf(setName(withReport(), "Weekly")));
@@ -286,9 +294,9 @@ function serviceGives(json) {
   ServiceClient.fetch = async () => ({ ok: true, status: 200, json: async () => structuredClone(json) });
 }
 
-const SAVED = { id: "report-1", name: "Weekly", periodId: "last7", template: { widgets: [] } };
+const SAVED = { id: "report-1", name: "Weekly", periodId: "last7", template: { widgets: [] }, updatedAt: NOW };
 
-test("a saved report that lacks answers for the AI or a schedule gets none, as one of another version", async () => {
+test("a report template that lacks answers for the AI or a schedule gets none, as one of another version", async () => {
   const switchesOn = { beyondWidgets: true, previousPeriod: true };
   serviceGives(SAVED);
   assert.deepEqual(await SavedReports.open("report-1"), {
@@ -333,13 +341,13 @@ test("what is not a report that the page can show is refused, so that it cannot 
     { ...SAVED, template: { widgets: {} } },
   ]) {
     serviceGives(json);
-    await assert.rejects(SavedReports.open("report-1"), /The saved report is not valid/, JSON.stringify(json));
+    await assert.rejects(SavedReports.open("report-1"), /The report template is not valid/, JSON.stringify(json));
   }
 });
 
-// --- Finished reports: the PDFs that were made of a saved report ---
+// --- Saved reports: the PDFs that were made of a report template ---
 
-test("the PDF of a saved report is kept with it, listed newest first and read again as a file", async () => {
+test("the PDF of a report template is kept with it, listed newest first and read again as a file", async () => {
   const saved = await SavedReports.add(reportOf(withReport()));
   const request = pdfRequest(withReport(), REALM, 1100);
   calls.length = 0;
@@ -367,12 +375,12 @@ test("the PDF of a saved report is kept with it, listed newest first and read ag
   ]);
 });
 
-test("a finished report that the service does not have is an error with the status of the service", async () => {
+test("a saved report that the service does not have is an error with the status of the service", async () => {
   const saved = await SavedReports.add(reportOf(withReport()));
 
   await assert.rejects(
     SavedReports.finishedPdf(saved.id, "finished-9"),
-    (error) => error.message === "finished report not found" && error.status === 404
+    (error) => error.message === "saved report not found" && error.status === 404
   );
   await assert.rejects(SavedReports.finished("report-9"), (error) => error.status === 404);
 });

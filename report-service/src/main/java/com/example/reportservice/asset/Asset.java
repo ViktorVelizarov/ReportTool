@@ -18,7 +18,7 @@ import java.util.Map;
  * @param accessPublicRead whether anonymous users may read this asset
  * @param attributes attributes by name; left out of the JSON when they were not loaded
  */
-record Asset(
+public record Asset(
     String id,
     String name,
     String type,

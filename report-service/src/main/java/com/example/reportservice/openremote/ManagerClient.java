@@ -130,9 +130,16 @@ public final class ManagerClient implements ManagerApi {
   }
 
   private synchronized String token() throws IOException, InterruptedException {
-    if (Instant.now().isBefore(tokenExpiry)) {
-      return token;
-    }
+    return Instant.now().isBefore(tokenExpiry) ? token : newToken();
+  }
+
+  /**
+   * A new access token of the service user, which lives as long as Keycloak lets a token live: for
+   * a page that calls this service as the service user, as the page that prints a scheduled report
+   * does. A token that is kept might expire before such a page is done: Keycloak may let a token
+   * live for only a minute.
+   */
+  public synchronized String newToken() throws IOException, InterruptedException {
     String form =
         "grant_type=client_credentials"
             + "&client_id="

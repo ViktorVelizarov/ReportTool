@@ -1,12 +1,13 @@
 /**
  * A fake of the report service for the tests: the asset model, the look and a few assets of a realm in the JSON that
- * the service gives, data points that are generated from the time (one every full hour), saved reports that it keeps
- * in memory, and a model that is set up and writes the same text for every prompt. Every call that the page makes is
+ * the service gives, data points that are generated from the time (one every full hour), report templates that it keeps
+ * in memory, and a model that is set up and writes the same text for every report. Every call that the page makes is
  * recorded: the address, and for a call that sends something the method in front of it. It answers like the service
  * does, also with the errors, but it checks little: the tests look at the calls.
  */
 
 import { ServiceClient } from "../../js/data/service-client.js";
+import { readingOrder } from "../../js/model/pages.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -62,11 +63,16 @@ export const BRANDING = { primaryColour: "#29ABE2", logo: "branding/logo?realm=m
 /** The model that is set up to write the text of a report, as the service says it. */
 export const AI_STATUS = { available: true, model: "writer-1", host: "ai.example.org", timeoutSeconds: 30 };
 
-/** The text that the model writes: the four kinds, with as many descriptions as the prompt asks for. */
-export const writtenText = (descriptions) => ({
+/**
+ * The text that the model writes for a template: the four kinds, with a description of each widget under its id, in
+ * the order that the report is read.
+ */
+export const writtenText = (template) => ({
   introduction: "An introduction.",
   findings: "The findings.",
-  descriptions: Array.from({ length: descriptions }, (_, index) => `Description ${index + 1}.`),
+  descriptions: Object.fromEntries(
+    readingOrder(template.widgets).map((widget, index) => [widget.id, `Description ${index + 1}.`])
+  ),
   conclusion: "A conclusion.",
 });
 
@@ -210,11 +216,11 @@ function selected(asset, selection) {
 
 const answer = (status, body) => ({ ok: status < 400, status, json: async () => structuredClone(body) });
 
-/** The saved reports of each realm by id, as the service keeps them. A report that nobody named is in this realm. */
+/** The report templates of each realm by id, as the service keeps them. A report that nobody named is in this realm. */
 const SERVICE_USER_REALM = "master";
 let savedReports = new Map();
 
-/** The finished reports of each saved report by its realm and id, newest first, as the service lists them. */
+/** The saved reports of each report template by its realm and id, newest first, as the service lists them. */
 let finishedReports = new Map();
 
 /** The PDF that the service makes of every report. */
@@ -238,7 +244,7 @@ function newReportId(reports) {
 }
 
 /**
- * What the service does with saved reports: a name is unique in a realm, a report is replaced in place, and a report
+ * What the service does with report templates: a name is unique in a realm, a report is replaced in place, and a report
  * that is removed is gone and does not answer with a body.
  */
 function respondReports(method, id, realm, body) {
@@ -250,7 +256,7 @@ function respondReports(method, id, realm, body) {
     return answer(200, [...reports.values()].map(summaryOf).sort(byName));
   }
   if (method === "GET" || method === "PUT" || method === "DELETE") {
-    if (!reports.has(id)) return answer(404, { error: "report not found" });
+    if (!reports.has(id)) return answer(404, { error: "report template not found" });
     if (method === "GET") return answer(200, reports.get(id));
     if (method === "DELETE") {
       reports.delete(id);
@@ -278,11 +284,11 @@ function respondReports(method, id, realm, body) {
 }
 
 /**
- * What the service does with the finished reports of a saved report: a PDF that is made is kept with it, newest first,
+ * What the service does with the saved reports of a report template: a PDF that is made is kept with it, newest first,
  * and is given as a file.
  */
 function respondFinished(method, id, finishedId, realm, body) {
-  if (!savedReports.get(realm)?.has(id)) return answer(404, { error: "report not found" });
+  if (!savedReports.get(realm)?.has(id)) return answer(404, { error: "report template not found" });
   const key = `${realm}/${id}`;
   const finished = finishedReports.get(key) ?? [];
   if (method === "POST") {
@@ -294,7 +300,7 @@ function respondFinished(method, id, finishedId, realm, body) {
   if (!finishedId) return answer(200, finished);
   return finished.some((report) => report.id === finishedId)
     ? fileAnswer(PDF_TEXT)
-    : answer(404, { error: "finished report not found" });
+    : answer(404, { error: "saved report not found" });
 }
 
 function respond(url, init) {
@@ -304,7 +310,7 @@ function respond(url, init) {
   if (pathname === "/model/assetInfos") return answer(200, ASSET_INFOS);
   if (pathname === "/branding") return answer(200, BRANDING);
   if (pathname === "/ai/status") return answer(200, AI_STATUS);
-  if (pathname === "/ai/text") return answer(200, writtenText(JSON.parse(init.body).descriptions));
+  if (pathname === "/ai/text") return answer(200, writtenText(JSON.parse(init.body).template));
   if (first === "reports" && second === "finished") {
     const body = init?.body && JSON.parse(init.body);
     return respondFinished(init?.method ?? "GET", id, name, searchParams.get("realm") ?? SERVICE_USER_REALM, body);
@@ -345,7 +351,7 @@ function respond(url, init) {
 }
 
 /**
- * Makes the page talk to the fake instead of the service, which has no saved reports then. The returned list has the
+ * Makes the page talk to the fake instead of the service, which has no report templates then. The returned list has the
  * address of every call, with the method in front of it ("POST /reports?realm=manufacturer") unless it is a GET.
  */
 export function installFakeService() {

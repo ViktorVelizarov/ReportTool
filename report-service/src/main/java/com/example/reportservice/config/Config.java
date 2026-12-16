@@ -21,14 +21,19 @@ import org.slf4j.LoggerFactory;
  *     names none
  * @param serviceUrl the address that the manager opens the web interface at, without a slash at the
  *     end, such as {@code https://example.com/services/report-studio} behind OpenRemote's proxy
+ * @param managerPublicUrl the address at which people open the manager in their browser, without a
+ *     slash at the end, such as {@code https://example.com/manager}, which the emails to a report
+ *     admin link to
  * @param frameAncestors the addresses besides the service's own that may show the web interface in
  *     a frame, as origins such as {@code https://manager.example.com}: those of the manager
  * @param globalService whether the service registers as a global service, which the manager shows
  *     in every realm
  * @param requireLogin whether a request needs the access token of a user who is logged in to
  *     OpenRemote
- * @param reportsDir the folder in which the saved reports are kept
+ * @param reportsDir the folder in which the report templates are kept
  * @param ai the model that writes the text of a report, or null when AI text is not set up
+ * @param mail the mail server that the reports of the schedules are sent through, or null when
+ *     email is not set up
  */
 public record Config(
     String managerUrl,
@@ -38,12 +43,14 @@ public record Config(
     String clientSecret,
     int port,
     String serviceUrl,
+    String managerPublicUrl,
     List<String> frameAncestors,
     boolean insecureTls,
     boolean globalService,
     boolean requireLogin,
     Path reportsDir,
-    AiSettings ai) {
+    AiSettings ai,
+    MailSettings mail) {
 
   private static final Logger LOG = LoggerFactory.getLogger(Config.class);
   private static final Path ENV_FILE = Path.of(".env");
@@ -82,6 +89,8 @@ public record Config(
     int port = Integer.parseInt(optional(env, "PORT", "5000"));
     String managerUrl = optional(env, "OR_MANAGER", "http://127.0.0.1:8080");
     String managerOrigin = originOf(managerUrl);
+    String serviceUrl =
+        webAddress("SERVICE_URL", optional(env, "SERVICE_URL", "http://localhost:" + port));
     return new Config(
         managerUrl,
         optional(env, "OR_KEYCLOAK", "http://127.0.0.1:8081/auth"),
@@ -89,14 +98,19 @@ public record Config(
         required(env, "OR_CLIENT_ID"),
         required(env, "OR_CLIENT_SECRET"),
         port,
-        serviceUrl(optional(env, "SERVICE_URL", "http://localhost:" + port)),
+        serviceUrl,
+        // OpenRemote's proxy serves the manager at /manager on the host of the services
+        webAddress(
+            "MANAGER_PUBLIC_URL",
+            optional(env, "MANAGER_PUBLIC_URL", originOf(serviceUrl) + "/manager")),
         frameAncestors(
             optional(env, "FRAME_ANCESTORS", managerOrigin == null ? "" : managerOrigin)),
         Boolean.parseBoolean(optional(env, "OR_INSECURE_TLS", "false")),
         globalService,
         requireLogin(optional(env, "REQUIRE_LOGIN", "true")),
         Path.of(optional(env, "REPORTS_DIR", "data/reports")),
-        AiSettings.from(env));
+        AiSettings.from(env),
+        MailSettings.from(env));
   }
 
   /**
@@ -119,14 +133,18 @@ public record Config(
   }
 
   /**
-   * The address without a slash at the end, after checking that it is an http or https address
-   * without a query.
+   * The address of the setting without a slash at the end, after checking that it is an http or
+   * https address without a query.
    */
-  private static String serviceUrl(String value) {
+  private static String webAddress(String name, String value) {
     if (!isWebAddress(value)) {
       throw new IllegalArgumentException(
-          "SERVICE_URL must be an http or https address without a query, such as "
-              + "https://example.com/services/report-studio, not "
+          name
+              + " must be an http or https address without a query, such as "
+              + (name.equals("SERVICE_URL")
+                  ? "https://example.com/services/report-studio"
+                  : "https://example.com/manager")
+              + ", not "
               + value);
     }
     return value.replaceAll("/+$", "");
@@ -218,7 +236,10 @@ public record Config(
     return value;
   }
 
-  /** Keeps the client secret out of logs; the settings of the model keep its key out themselves. */
+  /**
+   * Keeps the client secret out of logs; the settings of the model and of the mail server keep
+   * their key and password out themselves.
+   */
   @Override
   public String toString() {
     return "Config[managerUrl="
@@ -233,6 +254,8 @@ public record Config(
         + port
         + ", serviceUrl="
         + serviceUrl
+        + ", managerPublicUrl="
+        + managerPublicUrl
         + ", frameAncestors="
         + frameAncestors
         + ", insecureTls="
@@ -245,6 +268,8 @@ public record Config(
         + reportsDir
         + ", ai="
         + ai
+        + ", mail="
+        + mail
         + "]";
   }
 }

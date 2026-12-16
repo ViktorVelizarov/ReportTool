@@ -21,7 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Keeps the saved reports as JSON files, one file for each report in a folder for each realm:
+ * Keeps the report templates as JSON files, one file for each report in a folder for each realm:
  * {@code <root>/<realm>/<id>.json}. A report is written to a file of its own first and then moved
  * into place, so that a report is never half written. The reports of a realm are the files in its
  * folder, so there is nothing to keep in step and a report can be copied or removed by hand.
@@ -56,8 +56,24 @@ final class ReportStore {
       Files.createDirectories(root);
     } catch (IOException e) {
       throw new IOException(
-          "Cannot use " + root.toAbsolutePath() + " for the saved reports: " + e, e);
+          "Cannot use " + root.toAbsolutePath() + " for the report templates: " + e, e);
     }
+  }
+
+  /** The realms that have a folder, which may hold report templates. */
+  synchronized List<String> realms() {
+    List<String> realms = new ArrayList<>();
+    try (DirectoryStream<Path> folders = Files.newDirectoryStream(root, Files::isDirectory)) {
+      for (Path folder : folders) {
+        String realm = folder.getFileName().toString();
+        if (Ids.REALM.matcher(realm).matches()) {
+          realms.add(realm);
+        }
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException("Cannot list the realms in " + root, e);
+    }
+    return realms;
   }
 
   /** The reports of the realm, by name. */
@@ -86,6 +102,7 @@ final class ReportStore {
             draft.template(),
             draft.instructions(),
             draft.schedule(),
+            draft.schedule() == null ? null : now,
             now,
             now);
     write(realm, report);
@@ -101,8 +118,9 @@ final class ReportStore {
    */
   synchronized ReportSummary update(String realm, String id, ReportDraft draft) {
     SavedReport before =
-        find(realm, id).orElseThrow(() -> new ApiException(404, "report not found"));
+        find(realm, id).orElseThrow(() -> new ApiException(404, "report template not found"));
     requireFreeName(realm, draft.name(), id);
+    long now = clock.millis();
     SavedReport report =
         new SavedReport(
             id,
@@ -111,10 +129,24 @@ final class ReportStore {
             draft.template(),
             draft.instructions(),
             draft.schedule(),
+            scheduledSince(before, draft.schedule(), now),
             before.createdAt(),
-            clock.millis());
+            now);
     write(realm, report);
     return report.summary();
+  }
+
+  /**
+   * Since when the schedule has its moments: since it was saved before, when it makes its reports
+   * at the same moments, else since now.
+   */
+  private static Long scheduledSince(SavedReport before, Schedule schedule, long now) {
+    if (schedule == null) {
+      return null;
+    }
+    return schedule.sameMomentsAs(before.schedule()) && before.scheduledSince() != null
+        ? before.scheduledSince()
+        : now;
   }
 
   /**
@@ -127,12 +159,12 @@ final class ReportStore {
     Path file = file(realm, id);
     try {
       if (!Files.isRegularFile(file) || !Files.deleteIfExists(file)) {
-        throw new ApiException(404, "report not found");
+        throw new ApiException(404, "report template not found");
       }
     } catch (IOException e) {
       throw new UncheckedIOException("Cannot remove " + file + ": " + e, e);
     }
-    LOG.info("Removed the saved report {} of the realm {}", id, realm);
+    LOG.info("Removed the report template {} of the realm {}", id, realm);
   }
 
   private void requireFreeName(String realm, String name, String ownId) {
@@ -187,11 +219,11 @@ final class ReportStore {
         try {
           reports.add(read(file));
         } catch (UncheckedIOException e) {
-          LOG.warn("Skipped a saved report that cannot be read: {}", e.getMessage());
+          LOG.warn("Skipped a report template that cannot be read: {}", e.getMessage());
         }
       }
     } catch (IOException e) {
-      throw new UncheckedIOException("Cannot list the saved reports in " + folder, e);
+      throw new UncheckedIOException("Cannot list the report templates in " + folder, e);
     }
     return reports;
   }
@@ -212,8 +244,8 @@ final class ReportStore {
     }
     if (report == null || report.name() == null || !stem(file).equals(report.id())) {
       throw new UncheckedIOException(
-          "Cannot read " + file + ": it is not a saved report",
-          new IOException("not a saved report"));
+          "Cannot read " + file + ": it is not a report template",
+          new IOException("not a report template"));
     }
     return report;
   }

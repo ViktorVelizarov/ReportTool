@@ -1,7 +1,7 @@
 /**
  * What the author tells the AI before it writes: what the report shows, what to look out for in its results, and which
- * figures the AI is given besides those that the widgets show. The answers and the switches go into the prompt
- * (prompt.js), and are saved with the report.
+ * figures the AI is given besides those that the widgets show. The answers and the switches go with the report to the
+ * report service, which puts them into the prompt, and are saved with the report.
  */
 
 /** The longest an answer can be. */

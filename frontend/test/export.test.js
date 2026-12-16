@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { describeFinished, pdfRequest, stateOfPdfRequest } from "../js/model/exports.js";
+import { approvedText, describeFinished, pdfRequest, stateOfPdfRequest } from "../js/model/exports.js";
+import { TIME_ZONE } from "../js/model/time.js";
 import {
   approveBlock,
   countApproved,
@@ -40,6 +41,7 @@ test("the request for a PDF has the report and the realm it is about", () => {
 
   assert.equal(request.realm, "manufacturer");
   assert.equal(request.width, 1798, "the width that the report has in Preview");
+  assert.equal(request.timeZone, TIME_ZONE, "the time zone of the browser");
   assert.equal(request.name, REPORT.name);
   assert.equal(request.periodId, "last7");
   assert.equal(request.asOf, NOW);
@@ -51,6 +53,8 @@ test("only generated text that is approved goes into the request", () => {
   const request = pdfRequest(withApprovedEnds(), undefined, 1280);
 
   assert.deepEqual(request.text, { introduction: "Introduction.", conclusion: "Conclusion." });
+  assert.deepEqual(approvedText(withApprovedEnds().ai), request.text, "as a scheduled report is sent with it");
+  assert.deepEqual(approvedText(null), {});
   assert.deepEqual(pdfRequest(startGenerating(withReport()), undefined, 1280).text, {}, "text that is being written");
   assert.deepEqual(
     pdfRequest(startGenerating(withApprovedEnds()), undefined, 1280).text,
@@ -112,7 +116,7 @@ test("the page that is printed loads the same scripts and styles as the page of 
   assert.match(read("render.html"), /<script type="module" src="js\/render\.js">/);
 });
 
-test("a finished report is listed by the days that it is about, and when and by whom its PDF was made", () => {
+test("a saved report is listed by the days that it is about, and when and by whom its PDF was made", () => {
   const finished = {
     id: "finished-1",
     name: "Irrigation report",
@@ -132,5 +136,9 @@ test("a finished report is listed by the days that it is about, and when and by 
     describeFinished({ ...finished, periodId: "nextYear" }),
     "10 Dec 2026 · Tue 1 Dec, 09:05 by admin",
     "a time frame that the page does not know: the day that it was made for"
+  );
+  assert.equal(
+    describeFinished({ ...finished, createdBy: null, runId: "run-1" }),
+    "1 Nov – 30 Nov 2026 · Tue 1 Dec, 09:05 by the schedule"
   );
 });

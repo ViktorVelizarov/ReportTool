@@ -64,6 +64,13 @@ class ReportEndpointsTest {
             {"name":"Weekly","periodId":"last30","template":{"id":"t","widgets":[{"id":"w1"}]},
              "instructions":{"subject":"The irrigation","focus":"Low tanks"},"schedule":null}""";
 
+  /** A paused schedule of a single time without AI text, with the files that the dialog had. */
+  private static final String SCHEDULE =
+      """
+      "schedule":{"enabled":false,"event":{"start":1797231600000,"end":1797235200000},
+       "timeZone":"Europe/Amsterdam","width":1100,"aiText":false,"admin":"",
+       "recipients":["ops@example.com"],"subject":"{report}","message":"","formats":["pdf"]}""";
+
   @TempDir Path folder;
 
   private TestServer server;
@@ -80,7 +87,10 @@ class ReportEndpointsTest {
   /** The users that the manager was asked for, one for each query. */
   private final List<String> askedFor = new CopyOnWriteArrayList<>();
 
-  /** What the PDFs were made of, one line each: the realm, the width, the token and the name. */
+  /**
+   * What the PDFs were made of, one line each: the realm, the width, the time zone, the token and
+   * the name.
+   */
   private final List<String> rendered = new CopyOnWriteArrayList<>();
 
   /**
@@ -118,8 +128,9 @@ class ReportEndpointsTest {
   }
 
   /** Makes the same PDF of every report, and notes what it was made of. */
-  private byte[] render(String realm, int width, JsonNode report, String token) {
-    rendered.add(realm + " " + width + " " + token + " " + report.path("name").asText());
+  private byte[] render(String realm, int width, String timeZone, JsonNode report, String token) {
+    rendered.add(
+        String.join(" ", realm, "" + width, timeZone, token, report.path("name").asText()));
     return PDF;
   }
 
@@ -411,7 +422,10 @@ class ReportEndpointsTest {
             List.of("invalid template", body(name, period, "{}", null)),
             List.of("invalid template", body(name, period, "{\"widgets\":{}}", null)),
             List.of("invalid instructions", body(name, period, template, "\"instructions\":[]")),
-            List.of("invalid schedule", body(name, period, template, "\"schedule\":\"daily\"")));
+            List.of("invalid schedule", body(name, period, template, "\"schedule\":\"daily\"")),
+            List.of(
+                "invalid schedule: recipients",
+                body(name, period, template, SCHEDULE.replace("[\"ops@example.com\"]", "[]"))));
     String id = save("/reports", report("Existing"));
 
     for (List<String> entry : invalid) {
@@ -425,6 +439,24 @@ class ReportEndpointsTest {
     }
     assertEquals(List.of("Existing"), names("/reports"), "nothing was saved or changed");
     assertEquals(400, server.post("/reports", "[]").statusCode());
+  }
+
+  @Test
+  void savesTheScheduleOfAReportAsItWasCheckedAndOpensItWithTheReport() throws Exception {
+    String id = save("/reports", body("\"Weekly\"", "\"last7\"", "{\"widgets\":[]}", SCHEDULE));
+
+    JsonNode opened = json(server.get("/reports/" + id)).get("schedule");
+
+    assertEquals(
+        Json.read(
+            """
+            {"enabled":false,"event":{"start":1797231600000,"end":1797235200000},
+             "timeZone":"Europe/Amsterdam","width":1100,"aiText":false,"admin":"",
+             "recipients":["ops@example.com"],"subject":"{report}","message":""}"""
+                .getBytes(StandardCharsets.UTF_8)),
+        opened,
+        "the files are left out, and a single time has no rule");
+    assertEquals(SAVED_AT, json(server.get("/reports/" + id)).get("scheduledSince").asLong());
   }
 
   @Test
@@ -446,7 +478,7 @@ class ReportEndpointsTest {
     String own =
         "\"id\":\""
             + chosen
-            + "\",\"createdAt\":5,\"updatedAt\":6,\"realm\":\"smartcity\",\"extra\":1";
+            + "\",\"createdAt\":5,\"updatedAt\":6,\"scheduledSince\":7,\"realm\":\"smartcity\",\"extra\":1";
     String id = save("/reports", body("\"Weekly\"", "\"last7\"", "{\"widgets\":[]}", own));
 
     JsonNode opened = json(server.get("/reports/" + id));
@@ -454,6 +486,7 @@ class ReportEndpointsTest {
     assertNotEquals(chosen, id);
     assertEquals(SAVED_AT, opened.get("createdAt").asLong());
     assertEquals(SAVED_AT, opened.get("updatedAt").asLong());
+    assertTrue(opened.get("scheduledSince").isNull(), "a report without a schedule");
     assertFalse(opened.has("extra"));
     assertFalse(opened.has("realm"));
     assertEquals(List.of(), names("/reports?realm=smartcity"));
@@ -467,10 +500,10 @@ class ReportEndpointsTest {
     HttpResponse<String> replaced = server.put("/reports/" + unknown, REPORT);
     HttpResponse<String> removed = server.send("DELETE", "/reports/" + unknown);
     assertEquals(404, opened.statusCode());
-    assertEquals("report not found", json(opened).get("error").asText());
+    assertEquals("report template not found", json(opened).get("error").asText());
     assertEquals(404, replaced.statusCode());
     assertEquals(404, removed.statusCode());
-    assertEquals("report not found", json(removed).get("error").asText());
+    assertEquals("report template not found", json(removed).get("error").asText());
     assertEquals(
         List.of(), names("/reports"), "a report is not made by saving over an unknown one");
 
@@ -538,12 +571,12 @@ class ReportEndpointsTest {
   /** The request for the PDF of a report with the template, as the web interface sends it. */
   private static String pdfOf(String name, String template) {
     return """
-        {"width":1100,"name":"%s","periodId":"last30","asOf":%d,"template":%s,
-         "text":{"w1":"The tanks were low on Tuesday."}}"""
+        {"width":1100,"timeZone":"Europe/Amsterdam","name":"%s","periodId":"last30","asOf":%d,
+         "template":%s,"text":{"w1":"The tanks were low on Tuesday."}}"""
         .formatted(name, AS_OF, template);
   }
 
-  /** Keeps a PDF of the saved report as the user of the server, and gives its ID. */
+  /** Keeps a PDF of the report template as the user of the server, and gives its ID. */
   private static String finish(TestServer as, String reportId, String realm) throws Exception {
     String path = "/reports/" + reportId + "/finished?realm=" + realm;
     HttpResponse<byte[]> made = as.postForBytes(path, pdfOf("Weekly", NO_DATA));
@@ -561,7 +594,7 @@ class ReportEndpointsTest {
     assertEquals(200, made.statusCode());
     assertEquals("application/pdf", made.headers().firstValue("Content-Type").orElse(null));
     assertArrayEquals(PDF, made.body());
-    assertEquals(List.of("manufacturer 1100 admin-token Weekly"), rendered);
+    assertEquals(List.of("manufacturer 1100 Europe/Amsterdam admin-token Weekly"), rendered);
     JsonNode list = json(server.get(path));
     assertEquals(1, list.size());
     JsonNode finished = list.get(0);
@@ -570,7 +603,8 @@ class ReportEndpointsTest {
     assertEquals(AS_OF, finished.get("asOf").asLong());
     assertEquals(SAVED_AT, finished.get("createdAt").asLong());
     assertEquals("admin", finished.get("createdBy").asText());
-    assertEquals(6, finished.size(), "and its ID, but not the data or the text in it");
+    assertTrue(finished.get("runId").isNull(), "no schedule made it");
+    assertEquals(7, finished.size(), "and its ID, but not the data or the text in it");
 
     String finishedId = finished.get("id").asText();
     HttpResponse<byte[]> opened =
@@ -671,16 +705,36 @@ class ReportEndpointsTest {
   }
 
   @Test
-  void removesTheFinishedReportsOfASavedReportWithIt() throws Exception {
+  void removesTheFinishedReportsAndTheRunsOfASavedReportWithIt() throws Exception {
     String id = save("/reports?realm=manufacturer", REPORT);
     String other = save("/reports?realm=manufacturer", report("Monthly"));
     finish(server, id, "manufacturer");
     finish(server, id, "manufacturer");
     finish(server, other, "manufacturer");
+    RunStore runs = new RunStore(folder);
+    for (String reportId : List.of(id, id, other)) {
+      runs.keep(
+          "manufacturer",
+          new Run(
+              UUID.randomUUID().toString(),
+              reportId,
+              AS_OF,
+              "last7",
+              true,
+              Run.State.WAITING,
+              SAVED_AT,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null));
+    }
 
     assertEquals(204, server.send("DELETE", "/reports/" + id + "?realm=manufacturer").statusCode());
 
     assertFalse(Files.exists(folder.resolve("manufacturer").resolve(id)));
+    assertEquals(Map.of(other, AS_OF), runs.lastRuns("manufacturer"), "only those of the other");
     assertEquals(404, server.get("/reports/" + id + "/finished?realm=manufacturer").statusCode());
     assertEquals(
         1,
@@ -695,13 +749,13 @@ class ReportEndpointsTest {
 
     HttpResponse<String> missing = server.get("/reports/" + id + "/finished/" + unknown);
     assertEquals(404, missing.statusCode());
-    assertEquals("finished report not found", json(missing).get("error").asText());
+    assertEquals("saved report not found", json(missing).get("error").asText());
     HttpResponse<String> noId = server.get("/reports/" + id + "/finished/not-an-id");
     assertEquals(400, noId.statusCode());
-    assertEquals("invalid finished report id", json(noId).get("error").asText());
+    assertEquals("invalid saved report id", json(noId).get("error").asText());
     HttpResponse<String> noReport = server.get("/reports/" + unknown + "/finished");
     assertEquals(404, noReport.statusCode());
-    assertEquals("report not found", json(noReport).get("error").asText());
+    assertEquals("report template not found", json(noReport).get("error").asText());
     assertEquals(
         404,
         server.post("/reports/" + unknown + "/finished", pdfOf("Weekly", NO_DATA)).statusCode());
@@ -714,6 +768,9 @@ class ReportEndpointsTest {
             List.of("invalid asOf", "{\"name\":\"A\",\"asOf\":1.5," + report + "}"),
             List.of("invalid asOf", "{\"name\":\"A\",\"asOf\":0," + report + "}"),
             List.of("invalid width", "{\"name\":\"A\",\"asOf\":1,\"width\":100," + report + "}"),
+            List.of(
+                "invalid timeZone",
+                "{\"name\":\"A\",\"asOf\":1,\"timeZone\":\"+01:00\"," + report + "}"),
             List.of("invalid template", "{\"name\":\"A\",\"periodId\":\"last7\",\"asOf\":1}"),
             List.of("invalid periodId", "{\"name\":\"A\",\"asOf\":1,\"template\":" + NO_DATA + "}"),
             List.of("invalid name", "{\"name\":5,\"asOf\":1," + report + "}"),
@@ -739,7 +796,7 @@ class ReportEndpointsTest {
     String id = save("/reports?realm=manufacturer", REPORT);
     Path saved = folder.resolve("manufacturer").resolve(id + ".json");
     PdfRenderer removing =
-        (realm, width, report, token) -> {
+        (realm, width, timeZone, report, token) -> {
           try {
             Files.delete(saved);
           } catch (IOException e) {
@@ -761,7 +818,7 @@ class ReportEndpointsTest {
 
       HttpResponse<String> removed = removedMeanwhile.post(path, pdfOf("Weekly", NO_DATA));
       assertEquals(404, removed.statusCode());
-      assertEquals("report not found", json(removed).get("error").asText());
+      assertEquals("report template not found", json(removed).get("error").asText());
     }
     assertFalse(Files.exists(folder.resolve("manufacturer").resolve(id)));
   }

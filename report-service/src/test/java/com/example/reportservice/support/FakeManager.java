@@ -108,11 +108,13 @@ public final class FakeManager implements AutoCloseable {
             "secret",
             0,
             "http://localhost:0",
+            "http://localhost:0/manager",
             List.of(),
             false,
             false,
             true,
             Path.of("reports"),
+            null,
             null));
   }
 

@@ -71,6 +71,7 @@ class ConfigTest {
     assertTrue(config.requireLogin());
     assertEquals(Path.of("data/reports"), config.reportsDir());
     assertNull(config.ai(), "AI text is not set up");
+    assertNull(config.mail(), "email is not set up");
   }
 
   @Test
@@ -137,6 +138,47 @@ class ConfigTest {
 
       assertTrue(e.getMessage().contains("SERVICE_URL"), address);
     }
+  }
+
+  @Test
+  void linksToTheManagerOnTheHostOfTheServiceUnlessItsAddressIsSet() {
+    Config proxied =
+        Config.from(
+            Map.of(
+                    "OR_CLIENT_ID",
+                    "id",
+                    "OR_CLIENT_SECRET",
+                    "secret",
+                    "SERVICE_URL",
+                    "https://example.com:8443/services/report-studio")
+                ::get);
+    Config elsewhere =
+        Config.from(
+            Map.of(
+                    "OR_CLIENT_ID",
+                    "id",
+                    "OR_CLIENT_SECRET",
+                    "secret",
+                    "MANAGER_PUBLIC_URL",
+                    "https://manager.example.com/")
+                ::get);
+
+    assertEquals("https://example.com:8443/manager", proxied.managerPublicUrl());
+    assertEquals("https://manager.example.com", elsewhere.managerPublicUrl());
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                Config.from(
+                    Map.of(
+                            "OR_CLIENT_ID",
+                            "id",
+                            "OR_CLIENT_SECRET",
+                            "secret",
+                            "MANAGER_PUBLIC_URL",
+                            "https://example.com/manager/?realm=x")
+                        ::get));
+    assertTrue(e.getMessage().startsWith("MANAGER_PUBLIC_URL must be "), e.getMessage());
   }
 
   @Test
@@ -349,6 +391,91 @@ class ConfigTest {
   }
 
   @Test
+  void readsTheMailServerWithTheSettingsOfTheManager() {
+    MailSettings mail =
+        configWith(
+                Map.of(
+                    "OR_EMAIL_HOST", " smtp.example.com ",
+                    "OR_EMAIL_PORT", "2525",
+                    "OR_EMAIL_USER", "reports",
+                    "OR_EMAIL_PASSWORD", "hunter3",
+                    "OR_EMAIL_FROM", "Report Studio <reports@example.com>"))
+            .mail();
+
+    assertEquals(
+        new MailSettings(
+            "smtp.example.com",
+            2525,
+            "reports",
+            "hunter3",
+            true,
+            "smtp",
+            "Report Studio <reports@example.com>"),
+        mail);
+  }
+
+  @Test
+  void aMailServerForTestingNeedsNoLoginAndTheManagersDefaultsApply() {
+    MailSettings mail = configWith(Map.of("OR_EMAIL_HOST", "mailpit", "OR_EMAIL_USER", "")).mail();
+
+    assertEquals(
+        new MailSettings("mailpit", 587, null, null, true, "smtp", "no-reply@localhost"), mail);
+  }
+
+  @Test
+  void emailIsNotSetUpWithoutAHost() {
+    assertNull(configWith(Map.of("OR_EMAIL_HOST", " ", "OR_EMAIL_PORT", "port")).mail());
+  }
+
+  @Test
+  void refusesAUserWithoutAPasswordAndAPasswordWithoutAUser() {
+    String noPassword = refusal(Map.of("OR_EMAIL_HOST", "mailpit", "OR_EMAIL_USER", "reports"));
+    String noUser = refusal(Map.of("OR_EMAIL_HOST", "mailpit", "OR_EMAIL_PASSWORD", "hunter3"));
+
+    assertTrue(noPassword.contains("OR_EMAIL_PASSWORD is missing"), noPassword);
+    assertTrue(noUser.contains("OR_EMAIL_USER is missing"), noUser);
+    assertFalse(noUser.contains("hunter3"));
+  }
+
+  @Test
+  void encryptsWithStartTlsUnlessItIsTurnedOffAndThenTakesTheProtocol() {
+    assertEquals("smtps", mail("OR_EMAIL_TLS", "false", "OR_EMAIL_PROTOCOL", "smtps").protocol());
+    assertEquals("smtp", mail("OR_EMAIL_TLS", "false").protocol());
+    assertFalse(mail("OR_EMAIL_TLS", "false").startTls());
+    assertEquals(
+        "smtp", mail("OR_EMAIL_TLS", "true", "OR_EMAIL_PROTOCOL", "smtps").protocol(), "STARTTLS");
+    for (String value : List.of("no", "False", "0")) {
+      String message = refusal(Map.of("OR_EMAIL_HOST", "mailpit", "OR_EMAIL_TLS", value));
+      assertTrue(message.contains("OR_EMAIL_TLS"), value);
+    }
+    String message =
+        refusal(
+            Map.of(
+                "OR_EMAIL_HOST", "mailpit", "OR_EMAIL_TLS", "false", "OR_EMAIL_PROTOCOL", "imap"));
+    assertTrue(message.contains("OR_EMAIL_PROTOCOL"), message);
+  }
+
+  private static MailSettings mail(String... settings) {
+    Map<String, String> env = new HashMap<>(Map.of("OR_EMAIL_HOST", "mailpit"));
+    for (int i = 0; i < settings.length; i += 2) {
+      env.put(settings[i], settings[i + 1]);
+    }
+    return configWith(env).mail();
+  }
+
+  @Test
+  void refusesAPortThatIsNotAPortNumberAndAnAddressToSendFromThatIsNotAnEmailAddress() {
+    for (String port : List.of("0", "65536", "smtp", "25.0")) {
+      String message = refusal(Map.of("OR_EMAIL_HOST", "mailpit", "OR_EMAIL_PORT", port));
+      assertTrue(message.contains("OR_EMAIL_PORT"), port);
+    }
+    for (String from : List.of("reports", "reports@", "Report Studio reports@example.com")) {
+      String message = refusal(Map.of("OR_EMAIL_HOST", "mailpit", "OR_EMAIL_FROM", from));
+      assertTrue(message.contains("OR_EMAIL_FROM"), from);
+    }
+  }
+
+  @Test
   void toStringHidesSecrets() {
     Config config =
         Config.from(
@@ -357,12 +484,18 @@ class ConfigTest {
                     "OR_CLIENT_SECRET", "hunter2",
                     "AI_BASE_URL", "https://api.example.org/v1",
                     "AI_MODEL", "writer-1",
-                    "AI_API_KEY", "sk-123")
+                    "AI_API_KEY", "sk-123",
+                    "OR_EMAIL_HOST", "smtp.example.com",
+                    "OR_EMAIL_USER", "reports",
+                    "OR_EMAIL_PASSWORD", "hunter3")
                 ::get);
 
     assertFalse(config.toString().contains("hunter2"));
     assertFalse(config.toString().contains("sk-123"));
     assertFalse(config.ai().toString().contains("sk-123"));
+    assertFalse(config.toString().contains("hunter3"));
+    assertFalse(config.mail().toString().contains("hunter3"));
     assertTrue(config.toString().contains("writer-1"), "the model is no secret");
+    assertTrue(config.toString().contains("smtp.example.com"), "the mail server is no secret");
   }
 }

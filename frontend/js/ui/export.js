@@ -1,6 +1,6 @@
 /**
- * The exports. The PDF is made by the report service and saved by the browser; the service keeps the PDF of a saved
- * report as one of its finished reports, which the browser can save again later. The CSV and PNG buttons only pretend:
+ * The exports. The PDF is made by the report service and saved by the browser; the service keeps the PDF of a report
+ * template as one of its saved reports, which the browser can save again later. The CSV and PNG buttons only pretend:
  * they say that a file is being prepared, and which file would have been created.
  */
 
@@ -38,8 +38,8 @@ function saveFile(file, fileName) {
 
 /**
  * Has the service make the PDF of the request (see model/exports.js) and saves it; messages say how far it is, and
- * detail says what is in the file. With keepWith, the id of a saved report, the service also keeps the PDF as one of
- * the finished reports of that report. Gives whether the PDF was made.
+ * detail says what is in the file. With keepWith, the id of a report template, the service also keeps the PDF as one of
+ * the saved reports of that report. Gives whether the PDF was made.
  */
 export async function downloadPdf(fileName, request, { detail = "", keepWith } = {}) {
   const toast = showToast(`Preparing ${fileName}…`, { durationMs: 0 });
@@ -48,7 +48,7 @@ export async function downloadPdf(fileName, request, { detail = "", keepWith } =
       ? await SavedReports.finish(keepWith, request)
       : await ServiceClient.postForFile("/export/pdf", request);
     saveFile(pdf, fileName);
-    const kept = keepWith ? ", and is kept under Finished reports" : "";
+    const kept = keepWith ? ", and is kept under Saved reports" : "";
     toast.update(`${fileName} is ready${detail}${kept}`, { tone: "success", durationMs: 6000 });
     return true;
   } catch (error) {
@@ -58,7 +58,7 @@ export async function downloadPdf(fileName, request, { detail = "", keepWith } =
   }
 }
 
-/** Saves the PDF of a finished report that the service keeps (see data/saved-reports.js); says so when it cannot. */
+/** Saves the PDF of a saved report that the service keeps (see data/saved-reports.js); says so when it cannot. */
 export async function downloadFinishedPdf(fileName, reportId, finishedId) {
   try {
     saveFile(await SavedReports.finishedPdf(reportId, finishedId), fileName);

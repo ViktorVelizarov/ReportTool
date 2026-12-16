@@ -17,7 +17,7 @@ const MIN_VALIDITY_SECONDS = 20;
 /** How often the open page renews its token, as the manager does, so that the login does not run out when it idles. */
 const RENEW_EVERY_MS = 10_000;
 
-/** The role of the manager that changing the saved reports needs, as write:insights does for Insights' dashboards. */
+/** The role of the manager that changing report templates needs, as write:insights does for Insights' dashboards. */
 const WRITE_ROLE = "write:services";
 
 export const Login = {
@@ -42,7 +42,7 @@ export function loginRealmOf({ search }) {
 /**
  * Logs the page in, when the service asks for a login, and has every call of the page send the token of the user
  * from then on. A user who is not logged in is sent to OpenRemote's login, which then sends them back to the page.
- * Gives whether the user may change the saved reports: they have the role write:services of the manager, which the
+ * Gives whether the user may change the report templates: they have the role write:services of the manager, which the
  * service asks too, or the service asks for no login at all.
  */
 export async function logIn(location) {

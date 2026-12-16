@@ -177,9 +177,9 @@ or-vaadin-button.busy .icon {
   height: 4px;
 }
 
-/* The name (a fixed width, it does not grow), then the mode with the time frame and the saved report, then the actions.
-   Wide enough, they are one row. If not, the actions go to a second row, left aligned under the rest; the name only
-   grows to a limit */
+/* The name (a fixed width, it does not grow), then the mode with the time frame and the report template, then the
+   actions. Wide enough, they are one row. If not, the actions go to a second row, left aligned under the rest; the
+   name only grows to a limit */
 .toolbar .name-field {
   flex: 1 1 120px;
   min-width: 100px;
@@ -192,7 +192,24 @@ or-vaadin-button.busy .icon {
   align-items: end;
   gap: 8px;
 }
-/* Wide enough for the longest time frame ("Last 30 days" needs 144 px, 9.25rem is 148) and for a name of a saved report to show */
+/* The button of the scheduled reports that wait for approval (ui/waiting-runs.js): the icon with their number, which
+   keeps its width in the row and lines up with the other buttons, without the margin that the menu bar of the library
+   puts above and below its buttons. Its list shows about eight of them and scrolls when there are more, half of the
+   ninth showing that it does */
+.waiting-runs {
+  flex: none;
+  margin-block: calc(var(--lumo-space-xs) / -2);
+}
+.waiting-runs-button {
+  display: flex;
+  align-items: center;
+  gap: var(--lumo-space-xs);
+}
+.waiting-runs > vaadin-menu-bar-submenu::part(overlay) {
+  max-height: calc(8.5 * var(--lumo-size-m));
+}
+/* Wide enough for the longest time frame ("Last 30 days" needs 144 px, 9.25rem is 148) and for the name of a report
+   template to show */
 .toolbar-select {
   width: 9.25rem;
 }
@@ -297,6 +314,41 @@ or-dashboard-preview {
   display: flex;
   flex: none;
   gap: var(--lumo-space-s);
+}
+
+/* The check of a scheduled report with AI text (ui/run-review.js): a card between the toolbar and the report, as far
+   from both as they are from each other, with an icon in the colour of how far the check is, as the notice above the
+   text has, the text, and the button that sends the report or the link back */
+.run-review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lumo-space-xs) var(--lumo-space-m);
+  margin-top: 4px;
+  padding: var(--lumo-space-s) var(--lumo-space-m);
+  border-radius: var(--lumo-border-radius-l);
+  background: var(--or-color-base);
+}
+.run-review > .icon {
+  flex: none;
+  color: var(--or-color-text-secondary);
+}
+.run-review[data-tone="ok"] > .icon {
+  color: var(--or-color-text-primary);
+}
+.run-review[data-tone="warning"] > .icon {
+  color: var(--or-color-text-warning);
+}
+.run-review[data-tone="error"] > .icon {
+  color: var(--or-color-text-error);
+}
+.run-review p {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.run-review a {
+  color: var(--or-color-text-primary);
+  font-weight: 600;
 }
 
 /* A block of generated text is a card; its badges, buttons and text field are those of the library */
@@ -556,6 +608,7 @@ or-vaadin-confirm-dialog::part(overlay) {
     background: var(--or-color-base);
   }
   .toolbar,
+  .run-review,
   or-dashboard-sidebar,
   vaadin-notification-container,
   .ai-banner,

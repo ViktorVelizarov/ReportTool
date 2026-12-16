@@ -30,11 +30,11 @@ import java.util.List;
  * unknown asset or attribute, 403 for an attribute that the user may not read, 413 if the result
  * would exceed the manager's limit for one query.
  */
-final class DatapointClient {
+public final class DatapointClient {
 
   private final ManagerApi manager;
 
-  DatapointClient(ManagerApi manager) {
+  public DatapointClient(ManagerApi manager) {
     this.manager = manager;
   }
 
@@ -65,7 +65,7 @@ final class DatapointClient {
    * Every data point from {@code from} to {@code to} (Unix milliseconds, both included), newest
    * first.
    */
-  List<Datapoint> all(String assetId, String attributeName, long from, long to)
+  public List<Datapoint> all(String assetId, String attributeName, long from, long to)
       throws IOException, InterruptedException {
     ObjectNode query =
         Json.object().put("type", "all").put("fromTimestamp", from).put("toTimestamp", to);
@@ -86,7 +86,7 @@ final class DatapointClient {
    * @throws com.example.reportservice.openremote.HttpStatusException 400 for an attribute that is
    *     not a number or a flag, or a {@code DIFFERENCE} of a flag
    */
-  List<Datapoint> interval(
+  public List<Datapoint> interval(
       String assetId,
       String attributeName,
       long from,
